@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, Info, Minus } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 
 import { Card } from '@/components/ui/card'
+import { TiltCard } from '@/components/motion/primitives'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { Change } from '@/lib/dashboard/overview'
 import { cn } from '@/lib/utils'
@@ -59,29 +60,31 @@ export function KpiTile({
   footer: ReactNode
 }) {
   return (
-    <Card size="sm" className="gap-2 px-4">
-      <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-        <span className="truncate">{title}</span>
-        <Tooltip>
-          <TooltipTrigger
-            className="inline-flex shrink-0 rounded-full text-muted-foreground/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            aria-label={info}
-          >
-            <Info className="size-3.5" />
-          </TooltipTrigger>
-          <TooltipContent>{info}</TooltipContent>
-        </Tooltip>
-      </div>
-      <p className="text-2xl leading-none font-semibold tracking-tight text-foreground tabular-nums">
-        {value}
-        {unit ? <span className="ml-1 text-sm font-medium text-muted-foreground">{unit}</span> : null}
-      </p>
-      <div className="flex items-center justify-between gap-2">
-        <DeltaBadge change={change} />
-        <span className="truncate text-xs text-muted-foreground">{comparisonLabel}</span>
-      </div>
-      {footer}
-    </Card>
+    <TiltCard className="h-full rounded-[18px]">
+      <Card size="sm" className="h-full gap-2 px-5">
+        <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <span className="truncate">{title}</span>
+          <Tooltip>
+            <TooltipTrigger
+              className="inline-flex shrink-0 rounded-full text-muted-foreground/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              aria-label={info}
+            >
+              <Info className="size-3.5" />
+            </TooltipTrigger>
+            <TooltipContent>{info}</TooltipContent>
+          </Tooltip>
+        </div>
+        <p className="font-mono text-2xl leading-none font-semibold tracking-tight text-foreground tabular-nums">
+          {value}
+          {unit ? <span className="ml-1 text-sm font-medium text-muted-foreground">{unit}</span> : null}
+        </p>
+        <div className="flex items-center justify-between gap-2">
+          <DeltaBadge change={change} />
+          <span className="truncate text-xs text-muted-foreground">{comparisonLabel}</span>
+        </div>
+        {footer}
+      </Card>
+    </TiltCard>
   )
 }
 
@@ -110,7 +113,7 @@ export function TargetBar({ value, target }: { value: number | null; target: num
         />
         <div className="absolute -inset-y-1 left-1/2 w-0.5 rounded-full bg-foreground/70" />
       </div>
-      <div className="mt-1.5 flex justify-between text-[11px] text-muted-foreground tabular-nums">
+      <div className="mt-1.5 flex justify-between text-xs text-muted-foreground tabular-nums">
         <span>0</span>
         <span>{t('target', { minutes: target })}</span>
         <span>{t('targetMax', { minutes: max })}</span>

@@ -20,5 +20,9 @@ export const metadata: Metadata = {
 };
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
-  return children;
+  return (
+    <div data-mode="dark" className="auth-beam-stage text-foreground">
+      <div className="relative z-10">{children}</div>
+    </div>
+  );
 }

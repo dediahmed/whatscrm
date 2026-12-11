@@ -17,7 +17,13 @@
     "linkInvalid": "That link couldn’t be used to sign you in. If you were confirming your email, it may already be verified — just sign in below. For a password reset, request a new link and open it in the same browser you requested it from."
   },
   "Sidebar": {
-    "title": "CRM Template for WhatsApp",
+    "title": "Agent CRM",
+    "workspaceSubtitle": "WhatsApp Workspace",
+    "groupWorkspace": "Workspace",
+    "groupCrm": "CRM",
+    "groupAutomation": "Automation",
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar",
     "primaryNav": "Primary",
     "dashboard": "Dashboard",
     "inbox": "Inbox",
@@ -64,6 +70,15 @@
   },
   "ModeToggle": {
     "switchMode": "Switch to {mode} mode"
+  },
+  "CommandPalette": {
+    "searchButton": "Search",
+    "placeholder": "Jump to a page or run an action...",
+    "empty": "No matching commands",
+    "groupNavigation": "Navigation",
+    "groupActions": "Actions",
+    "toggleTheme": "Toggle Dark / Light mode",
+    "closeHint": "ESC"
   },
   "AccountAccess": {
     "unlinkedTitle": "This user is not linked to an account",

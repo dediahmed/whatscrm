@@ -2,7 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:is(.dark *, [data-mode="dark"] *));
 
 @theme inline {
   --color-background: var(--background);
@@ -18,6 +18,7 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
+  --color-sidebar-rail: var(--sidebar-rail);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -29,6 +30,7 @@
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
   --color-muted-foreground: var(--muted-foreground);
   --color-muted: var(--muted);
   --color-secondary-foreground: var(--secondary-foreground);
@@ -39,15 +41,12 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  /* Secondary card surface (tile / hover backgrounds) and the accent
-   * extras the Settings redesign leans on. The raw --primary-* vars
-   * already exist per-accent below; these mappings expose them (and
-   * --card-2) as Tailwind utilities: bg-card-2, bg-primary-soft,
-   * bg-primary-soft-2, hover:bg-primary-hover. */
   --color-card-2: var(--card-2);
   --color-primary-hover: var(--primary-hover);
   --color-primary-soft: var(--primary-soft);
   --color-primary-soft-2: var(--primary-soft-2);
+  --color-seg-active: var(--seg-active-bg);
+  --color-seg-active-foreground: var(--seg-active-fg);
   --color-status-good: var(--status-good);
   --color-status-warning: var(--status-warning);
   --color-status-serious: var(--status-serious);
@@ -62,171 +61,393 @@
 }
 
 /* ============================================================
- * THEMING — two orthogonal dimensions
+ * THEMING — two orthogonal dimensions (Agent CRM Obsidian/Light)
  *
- *   1. MODE   (light / dark)  → neutral surfaces. Selected with
- *      `document.documentElement.dataset.mode`. Defaults to dark.
- *   2. ACCENT (violet / …)    → the primary color only. Selected
- *      with `document.documentElement.dataset.theme`.
- *
- * The two compose: any accent works in either mode. Neutral
- * tokens (background / card / border / muted / sidebar surfaces /
- * neutral charts / radius) live in the MODE blocks below; accent
- * tokens (--primary*, --ring, --chart-1, --sidebar-primary*,
- * --sidebar-ring) live in the ACCENT blocks. They set disjoint
- * variables, so cascade order between them doesn't matter.
- *
- * `:root` carries the dark-mode + violet defaults so a visitor
- * renders correctly before JS runs; the boot script in
- * layout.tsx replays the saved mode + accent before first paint.
- *
- * The three `--primary-*` extras (hover / soft / soft-2) feed
- * hovered primary buttons and tinted-primary surfaces (sidebar
- * active pill, validation badges).
- *
- * Token shapes come straight from the design handoff at
- * project/Color Themes.html — change one, change the other.
+ *   1. MODE   (light / dark)   → neutral surfaces via `data-mode`.
+ *   2. ACCENT (cobalt / …)     → highlight palette via `data-theme`.
  * ============================================================ */
 
 /* ---- MODE: neutral surfaces ---- */
 
 :root,
 html[data-mode="dark"] {
-  --background: oklch(0.13 0.01 260);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.18 0.01 260);
-  --card-2: oklch(0.205 0.01 260);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.18 0.01 260);
-  --popover-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.22 0.01 260);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.22 0.01 260);
-  --muted-foreground: oklch(0.65 0.01 260);
-  --accent: oklch(0.22 0.01 260);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.28 0.01 260);
-  --input: oklch(0.28 0.01 260);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.16 0.01 260);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.22 0.01 260);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(0.28 0.01 260);
-  --status-good: #0ca30c;
-  --status-warning: #fab219;
-  --status-serious: #ec835a;
-  --status-critical: #e05252;
+  --background: #050608;
+  --foreground: #f7f9f9;
+  --card: #0e1014;
+  --card-2: #151820;
+  --card-foreground: #f7f9f9;
+  --popover: #11141b;
+  --popover-foreground: #f7f9f9;
+  --secondary: #151820;
+  --secondary-foreground: #f7f9f9;
+  --muted: #151820;
+  --muted-foreground: #959aa6;
+  --accent: #1e2330;
+  --accent-foreground: #f7f9f9;
+  --destructive: #ef4444;
+  --border: rgba(255, 255, 255, 0.095);
+  --input: rgba(255, 255, 255, 0.12);
+  --chart-2: #ff8964;
+  --chart-3: #64748b;
+  --chart-4: #475569;
+  --chart-5: #334155;
+  --radius: 0.75rem;
+  --sidebar: #0b0c10;
+  --sidebar-rail: #07080b;
+  --sidebar-foreground: #f7f9f9;
+  --sidebar-accent: #181c26;
+  --sidebar-accent-foreground: #f7f9f9;
+  --sidebar-border: rgba(255, 255, 255, 0.09);
+  --card-specular: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --card-shadow: 0 14px 36px -22px rgba(0, 0, 0, 0.92);
+  --title-gradient: linear-gradient(135deg, #ffffff 30%, #d5d8f6 78%, #fdf7fe 100%);
+  --pixel-ambient: rgba(255, 255, 255, 0.048);
+  --seg-active-bg: #f3f4f6;
+  --seg-active-fg: #0b0d10;
+  --btn-bg: #0b0c10;
+  --btn-hover: #171b24;
+  --status-good: #22c55e;
+  --status-warning: #f59e0b;
+  --status-serious: #ff8964;
+  --status-critical: #ef4444;
 }
 
 html[data-mode="light"] {
-  --background: oklch(0.99 0.002 260);
-  --foreground: oklch(0.21 0.01 260);
-  --card: oklch(1 0 0);
-  --card-2: oklch(0.985 0.002 260);
-  --card-foreground: oklch(0.21 0.01 260);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.21 0.01 260);
-  --secondary: oklch(0.967 0.003 260);
-  --secondary-foreground: oklch(0.25 0.01 260);
-  --muted: oklch(0.967 0.003 260);
-  --muted-foreground: oklch(0.52 0.015 260);
-  --accent: oklch(0.96 0.004 260);
-  --accent-foreground: oklch(0.25 0.01 260);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0.004 260);
-  --input: oklch(0.922 0.004 260);
-  --chart-2: oklch(0.6 0.1 260);
-  --chart-3: oklch(0.7 0.06 260);
-  --chart-4: oklch(0.8 0.04 260);
-  --chart-5: oklch(0.87 0.03 260);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0.002 260);
-  --sidebar-foreground: oklch(0.21 0.01 260);
-  --sidebar-accent: oklch(0.96 0.004 260);
-  --sidebar-accent-foreground: oklch(0.25 0.01 260);
-  --sidebar-border: oklch(0.922 0.004 260);
-  --status-good: #0b7f0b;
-  --status-warning: #946100;
+  --background: #f6f6f6;
+  --foreground: #0b0d10;
+  --card: #ffffff;
+  --card-2: #f1f3f6;
+  --card-foreground: #0b0d10;
+  --popover: #ffffff;
+  --popover-foreground: #0b0d10;
+  --secondary: #f1f3f6;
+  --secondary-foreground: #0b0d10;
+  --muted: #f1f3f6;
+  --muted-foreground: #525866;
+  --accent: #e8ecf4;
+  --accent-foreground: #0b0d10;
+  --destructive: #dc2626;
+  --border: rgba(11, 13, 16, 0.095);
+  --input: rgba(11, 13, 16, 0.13);
+  --chart-2: #c2532a;
+  --chart-3: #64748b;
+  --chart-4: #94a3b8;
+  --chart-5: #cbd5e1;
+  --radius: 0.75rem;
+  --sidebar: #fafafa;
+  --sidebar-rail: #ffffff;
+  --sidebar-foreground: #0b0d10;
+  --sidebar-accent: #eef1f6;
+  --sidebar-accent-foreground: #0b0d10;
+  --sidebar-border: rgba(11, 13, 16, 0.09);
+  --card-specular: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 12px 30px -18px rgba(15, 23, 42, 0.12);
+  --title-gradient: linear-gradient(135deg, #0b0d10 40%, #2a3242 100%);
+  --pixel-ambient: rgba(11, 13, 16, 0.04);
+  --seg-active-bg: #0b0d10;
+  --seg-active-fg: #ffffff;
+  --btn-bg: #ffffff;
+  --btn-hover: #f1f3f6;
+  --status-good: #15803d;
+  --status-warning: #b45309;
   --status-serious: #c2532a;
-  --status-critical: #c43232;
+  --status-critical: #dc2626;
 }
 
-/* ---- ACCENT: primary color ---- */
+/* ---- ACCENT: primary color + dual-temperature rim tokens ---- */
 
 :root,
+html[data-theme="cobalt"] {
+  --primary: #5683da;
+  --primary-foreground: #ffffff;
+  --primary-hover: #6c96e6;
+  --primary-soft: rgba(86, 131, 218, 0.15);
+  --primary-soft-2: rgba(86, 131, 218, 0.24);
+  --accent-2: #ff8964;
+  --accent-glow: rgba(86, 131, 218, 0.28);
+  --accent-2-glow: rgba(255, 137, 100, 0.28);
+  --ring: #5683da;
+  --chart-1: #5683da;
+  --chart-2: #ff8964;
+  --sidebar-primary: #5683da;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-ring: #5683da;
+}
+
 html[data-theme="violet"] {
-  --primary: oklch(0.526 0.247 293);
-  --primary-foreground: oklch(0.985 0 0);
-  --primary-hover: oklch(0.6 0.22 293);
-  --primary-soft: oklch(0.526 0.247 293 / 0.12);
-  --primary-soft-2: oklch(0.526 0.247 293 / 0.2);
-  --ring: oklch(0.526 0.247 293);
-  --chart-1: oklch(0.526 0.247 293);
-  --sidebar-primary: oklch(0.526 0.247 293);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-ring: oklch(0.526 0.247 293);
+  --primary: #7c6cf6;
+  --primary-foreground: #ffffff;
+  --primary-hover: #9082fa;
+  --primary-soft: rgba(124, 108, 246, 0.15);
+  --primary-soft-2: rgba(124, 108, 246, 0.24);
+  --accent-2: #ff8964;
+  --accent-glow: rgba(124, 108, 246, 0.28);
+  --accent-2-glow: rgba(255, 137, 100, 0.25);
+  --ring: #7c6cf6;
+  --chart-1: #7c6cf6;
+  --sidebar-primary: #7c6cf6;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-ring: #7c6cf6;
 }
 
 html[data-theme="emerald"] {
-  --primary: oklch(0.62 0.16 162);
-  --primary-foreground: oklch(0.16 0.02 162);
-  --primary-hover: oklch(0.68 0.15 162);
-  --primary-soft: oklch(0.62 0.16 162 / 0.12);
-  --primary-soft-2: oklch(0.62 0.16 162 / 0.22);
-  --ring: oklch(0.62 0.16 162);
-  --chart-1: oklch(0.62 0.16 162);
-  --chart-2: oklch(0.7 0.14 195);
-  --sidebar-primary: oklch(0.62 0.16 162);
-  --sidebar-primary-foreground: oklch(0.16 0.02 162);
-  --sidebar-ring: oklch(0.62 0.16 162);
-}
-
-html[data-theme="cobalt"] {
-  --primary: oklch(0.585 0.2 254);
-  --primary-foreground: oklch(0.985 0 0);
-  --primary-hover: oklch(0.66 0.18 254);
-  --primary-soft: oklch(0.585 0.2 254 / 0.12);
-  --primary-soft-2: oklch(0.585 0.2 254 / 0.22);
-  --ring: oklch(0.585 0.2 254);
-  --chart-1: oklch(0.585 0.2 254);
-  --chart-2: oklch(0.7 0.15 220);
-  --sidebar-primary: oklch(0.585 0.2 254);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-ring: oklch(0.585 0.2 254);
+  --primary: #10b981;
+  --primary-foreground: #052e1e;
+  --primary-hover: #24ca93;
+  --primary-soft: rgba(16, 185, 129, 0.15);
+  --primary-soft-2: rgba(16, 185, 129, 0.24);
+  --accent-2: #5683da;
+  --accent-glow: rgba(16, 185, 129, 0.26);
+  --accent-2-glow: rgba(86, 131, 218, 0.24);
+  --ring: #10b981;
+  --chart-1: #10b981;
+  --chart-2: #5683da;
+  --sidebar-primary: #10b981;
+  --sidebar-primary-foreground: #052e1e;
+  --sidebar-ring: #10b981;
 }
 
 html[data-theme="amber"] {
-  --primary: oklch(0.745 0.16 65);
-  --primary-foreground: oklch(0.18 0.03 65);
-  --primary-hover: oklch(0.8 0.15 65);
-  --primary-soft: oklch(0.745 0.16 65 / 0.12);
-  --primary-soft-2: oklch(0.745 0.16 65 / 0.22);
-  --ring: oklch(0.745 0.16 65);
-  --chart-1: oklch(0.745 0.16 65);
-  --chart-2: oklch(0.7 0.15 35);
-  --sidebar-primary: oklch(0.745 0.16 65);
-  --sidebar-primary-foreground: oklch(0.18 0.03 65);
-  --sidebar-ring: oklch(0.745 0.16 65);
+  --primary: #f59e0b;
+  --primary-foreground: #271802;
+  --primary-hover: #fbaf24;
+  --primary-soft: rgba(245, 158, 11, 0.15);
+  --primary-soft-2: rgba(245, 158, 11, 0.24);
+  --accent-2: #5683da;
+  --accent-glow: rgba(245, 158, 11, 0.26);
+  --accent-2-glow: rgba(86, 131, 218, 0.24);
+  --ring: #f59e0b;
+  --chart-1: #f59e0b;
+  --chart-2: #ff8964;
+  --sidebar-primary: #f59e0b;
+  --sidebar-primary-foreground: #271802;
+  --sidebar-ring: #f59e0b;
 }
 
 html[data-theme="rose"] {
-  --primary: oklch(0.645 0.22 16);
-  --primary-foreground: oklch(0.985 0 0);
-  --primary-hover: oklch(0.71 0.2 16);
-  --primary-soft: oklch(0.645 0.22 16 / 0.12);
-  --primary-soft-2: oklch(0.645 0.22 16 / 0.22);
-  --ring: oklch(0.645 0.22 16);
-  --chart-1: oklch(0.645 0.22 16);
-  --chart-2: oklch(0.7 0.18 340);
-  --sidebar-primary: oklch(0.645 0.22 16);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-ring: oklch(0.645 0.22 16);
+  --primary: #ff4a36;
+  --primary-foreground: #ffffff;
+  --primary-hover: #ff6757;
+  --primary-soft: rgba(255, 74, 54, 0.15);
+  --primary-soft-2: rgba(255, 74, 54, 0.24);
+  --accent-2: #f59e0b;
+  --accent-glow: rgba(255, 74, 54, 0.28);
+  --accent-2-glow: rgba(245, 158, 11, 0.26);
+  --ring: #ff4a36;
+  --chart-1: #ff4a36;
+  --chart-2: #f59e0b;
+  --sidebar-primary: #ff4a36;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-ring: #ff4a36;
+}
+
+/* ============================================================
+ * AGENT CRM DESIGN SYSTEM UTILITIES & MOTION SURFACES
+ * ============================================================ */
+
+.pixel-bg {
+  background-image: conic-gradient(at 2px 2px, transparent 270deg, var(--pixel-ambient) 0);
+  background-size: 6px 6px;
+}
+
+.pixel-cursor-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    conic-gradient(at 2px 2px, transparent 270deg, var(--primary) 0),
+    conic-gradient(at 2px 2px, transparent 270deg, var(--accent-2) 0);
+  background-size: 6px 6px, 12px 12px;
+  background-position: 0 0, 3px 3px;
+  mask-image: radial-gradient(360px circle at var(--gx, 78%) var(--gy, 22%), rgba(0, 0, 0, 0.85), transparent 72%);
+  -webkit-mask-image: radial-gradient(360px circle at var(--gx, 78%) var(--gy, 22%), rgba(0, 0, 0, 0.85), transparent 72%);
+  opacity: 0.28;
+  z-index: 0;
+}
+
+.brand-title {
+  background: var(--title-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  padding-bottom: 0.06em;
+}
+
+.rim-frame {
+  position: relative;
+  isolation: isolate;
+}
+
+.rim-frame::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 19px;
+  background: linear-gradient(120deg, var(--accent-2-glow), transparent 36%, transparent 64%, var(--accent-glow));
+  z-index: -1;
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+.dot-spotlight {
+  position: relative;
+  overflow: hidden;
+}
+
+.dot-spotlight::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: conic-gradient(at 2px 2px, transparent 270deg, var(--primary) 0);
+  background-size: 6px 6px;
+  mask-image: radial-gradient(280px circle at var(--mx, 78%) var(--my, 28%), rgba(0, 0, 0, 0.9), transparent 72%);
+  -webkit-mask-image: radial-gradient(280px circle at var(--mx, 78%) var(--my, 28%), rgba(0, 0, 0, 0.9), transparent 72%);
+  pointer-events: none;
+  opacity: 0.34;
+  z-index: 1;
+}
+
+.tilt-card {
+  position: relative;
+  overflow: hidden;
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: border-color 180ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease;
+}
+
+.tilt-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(240px circle at var(--cx, 50%) var(--cy, 50%), var(--primary-soft), transparent 72%);
+  opacity: 0;
+  transition: opacity 200ms ease;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.tilt-card:hover::after {
+  opacity: 1;
+}
+
+.tilt-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+.cta-solar {
+  position: relative;
+  overflow: hidden;
+  border-radius: 9999px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  transition: transform 140ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+html[data-mode="dark"] .cta-solar,
+:root:not([data-mode="light"]) .cta-solar {
+  background: #d8d8db;
+  color: #2c1306;
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow: 0 0 0 1px rgba(255, 137, 100, 0.42), 0 8px 24px -6px rgba(255, 121, 80, 0.48);
+}
+
+html[data-mode="dark"] .cta-solar:hover,
+:root:not([data-mode="light"]) .cta-solar:hover {
+  background: #ececef;
+  box-shadow: 0 0 0 1px rgba(255, 169, 135, 0.85), 0 10px 28px -4px rgba(255, 121, 80, 0.68);
+}
+
+html[data-mode="light"] .cta-solar {
+  background: #0b0d10;
+  color: #ffffff;
+  border: 1px solid #0b0d10;
+  box-shadow: 0 6px 18px -6px rgba(11, 13, 16, 0.35);
+}
+
+html[data-mode="light"] .cta-solar:hover {
+  background: #1c212b;
+  box-shadow: 0 0 0 3px rgba(255, 137, 100, 0.25), 0 8px 20px -6px rgba(11, 13, 16, 0.35);
+}
+
+.telemetry-capsule {
+  background-image: conic-gradient(at 2px 2px, transparent 270deg, rgba(255, 255, 255, 0.14) 0);
+  background-size: 5px 5px;
+  border: 1px solid var(--border);
+  position: relative;
+  overflow: hidden;
+}
+
+html[data-mode="light"] .telemetry-capsule {
+  background-image: conic-gradient(at 2px 2px, transparent 270deg, rgba(11, 13, 16, 0.12) 0);
+}
+
+.telemetry-fill {
+  position: absolute;
+  inset: auto 0 0 0;
+  background: linear-gradient(180deg, rgba(255, 137, 100, 0.42), rgba(86, 131, 218, 0.32));
+  transition: height 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.auth-beam-stage {
+  position: relative;
+  min-height: 100vh;
+  background: #06070a;
+  color: #f7f9f9;
+  --background: #06070a;
+  --foreground: #f7f9f9;
+  --card: rgba(12, 14, 19, 0.92);
+  --card-2: rgba(255, 255, 255, 0.05);
+  --card-foreground: #f7f9f9;
+  --muted: rgba(255, 255, 255, 0.06);
+  --muted-foreground: #959aa6;
+  --border: rgba(255, 255, 255, 0.14);
+  --input: rgba(255, 255, 255, 0.14);
+  --title-gradient: linear-gradient(135deg, #ffffff 30%, #d5d8f6 78%, #fdf7fe 100%);
+  overflow-x: hidden;
+}
+
+.auth-beam-stage .min-h-screen.bg-background {
+  background-color: transparent;
+}
+
+.auth-beam-stage::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background-image: conic-gradient(at 2px 2px, transparent 270deg, rgba(255, 255, 255, 0.16) 0);
+  background-size: 6px 6px;
+  mask-image: radial-gradient(460px circle at 50% 24%, rgba(0, 0, 0, 0.9), transparent 76%);
+  -webkit-mask-image: radial-gradient(460px circle at 50% 24%, rgba(0, 0, 0, 0.9), transparent 76%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.auth-beam-stage::after {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 50%;
+  width: 3px;
+  height: 38vh;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, #ffffff 0%, #a5c4ff 60%, transparent 100%);
+  box-shadow: 0 0 36px 10px rgba(86, 131, 218, 0.72), 0 40px 90px 44px rgba(255, 137, 100, 0.22);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* View Transitions API circular ripple for dark/light mode switch */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
 }
 
 @layer base {
@@ -241,5 +462,15 @@ html[data-theme="rose"] {
   }
   html {
     @apply font-sans;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

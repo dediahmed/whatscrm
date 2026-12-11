@@ -1,5 +1,6 @@
 'use client'
 
+import { useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { Briefcase, ChevronDown, Plus, Radio, UserPlus, Zap } from 'lucide-react'
 import { useTranslations } from 'next-intl'
@@ -56,6 +57,7 @@ export function OverviewHeader({
   const canCreate = useCan('send-messages')
   const formatDuration = useFormatDuration()
   const firstName = name?.trim().split(/\s+/)[0] || null
+  const heroRef = useRef<HTMLDivElement>(null)
 
   let context: string | null = null
   if (data) {
@@ -70,30 +72,40 @@ export function OverviewHeader({
   }
 
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div className="min-w-0">
+    <div
+      ref={heroRef}
+      onMouseMove={(e) => {
+        const el = heroRef.current
+        if (!el) return
+        const r = el.getBoundingClientRect()
+        el.style.setProperty('--mx', `${e.clientX - r.left}px`)
+        el.style.setProperty('--my', `${e.clientY - r.top}px`)
+      }}
+      className="rim-frame dot-spotlight flex flex-wrap items-end justify-between gap-4 rounded-[18px] border border-border bg-card p-6 shadow-[var(--card-specular),var(--card-shadow)]"
+    >
+      <div className="relative z-10 min-w-0">
         {data ? (
           <>
-            <h2 className="text-xl font-semibold tracking-tight text-foreground">
+            <h2 className="brand-title text-2xl font-semibold tracking-tight sm:text-[28px]">
               {firstName
                 ? t(`greeting.${partOfDay(new Date(now))}`, { name: firstName })
                 : t(`greetingNoName.${partOfDay(new Date(now))}`)}
             </h2>
-            <p className="mt-1 text-sm text-muted-foreground">{context}</p>
+            <p className="mt-1.5 text-sm text-muted-foreground">{context}</p>
           </>
         ) : (
           <>
-            <Skeleton className="h-6 w-56" />
+            <Skeleton className="h-7 w-56" />
             <Skeleton className="mt-2 h-4 w-80" />
           </>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="relative z-10 flex flex-wrap items-center gap-2.5">
         <WhatsAppHealthChip />
         <Tabs value={String(range)} onValueChange={(v) => onRangeChange(Number(v) as OverviewRange)}>
           <TabsList aria-label={t('rangeLabel')}>
             {OVERVIEW_RANGES.map((r) => (
-              <TabsTrigger key={r} value={String(r)} className="px-2.5 text-xs">
+              <TabsTrigger key={r} value={String(r)} className="px-3 text-xs">
                 {t(`range.${r}`)}
               </TabsTrigger>
             ))}
@@ -101,7 +113,7 @@ export function OverviewHeader({
         </Tabs>
         {canCreate && (
           <DropdownMenu>
-            <DropdownMenuTrigger className={buttonVariants({ size: 'sm' })}>
+            <DropdownMenuTrigger className={buttonVariants({ variant: 'solar', size: 'sm' })}>
               <Plus aria-hidden />
               {t('new')}
               <ChevronDown className="opacity-70" aria-hidden />

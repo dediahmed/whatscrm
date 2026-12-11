@@ -9,6 +9,7 @@ import {
   seriesValues,
   type DashboardOverview,
 } from '@/lib/dashboard/overview'
+import { StaggerGrid, StaggerItem } from '@/components/motion/primitives'
 import { KpiTile, KpiTileSkeleton, TargetBar } from './kpi-tile'
 import { Sparkline } from './sparkline'
 import { useFormatDuration } from './use-format-duration'
@@ -26,7 +27,7 @@ export function KpiRow({
 
   if (!data) {
     return (
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(210px,1fr))]">
         {Array.from({ length: 5 }).map((_, i) => (
           <KpiTileSkeleton key={i} />
         ))}
@@ -41,57 +42,67 @@ export function KpiRow({
   const percent = (v: number) => format.number(v, { style: 'percent', maximumFractionDigits: 0 })
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-      <KpiTile
-        title={t('newConversations')}
-        info={t('newConversationsInfo')}
-        value={format.number(kpis.newConversations)}
-        change={compare(kpis.newConversations, kpis.newConversationsPrevious)}
-        comparisonLabel={comparisonLabel}
-        footer={<Sparkline values={seriesValues(volume.series, 'newConversations')} />}
-      />
-      <KpiTile
-        title={t('medianReply')}
-        info={t('medianReplyInfo')}
-        value={replies.medianHuman == null ? t('none') : formatDuration(replies.medianHuman)}
-        change={compare(replies.medianHuman, replies.medianHumanPrevious, true)}
-        comparisonLabel={comparisonLabel}
-        footer={<TargetBar value={replies.medianHuman} target={data.replyTargetMinutes} />}
-      />
-      <KpiTile
-        title={t('resolved')}
-        info={t('resolvedInfo')}
-        value={format.number(kpis.resolved)}
-        change={compare(kpis.resolved, kpis.resolvedPrevious)}
-        comparisonLabel={comparisonLabel}
-        footer={<Sparkline values={seriesValues(volume.series, 'resolved')} />}
-      />
-      <KpiTile
-        title={t('dealsWon')}
-        info={t('dealsWonInfo')}
-        value={format.number(kpis.dealsWon)}
-        unit={formatCurrency(kpis.dealsWonValue, currency)}
-        change={compare(kpis.dealsWon, kpis.dealsWonPrevious)}
-        comparisonLabel={comparisonLabel}
-        footer={<Sparkline values={seriesValues(volume.series, 'dealsWon')} />}
-      />
-      <KpiTile
-        title={t('readRate')}
-        info={t('readRateInfo')}
-        value={readRate == null ? t('none') : percent(readRate)}
-        change={compare(readRate, readRatePrevious)}
-        comparisonLabel={comparisonLabel}
-        footer={
-          <p className="pt-3 text-xs text-muted-foreground tabular-nums">
-            {kpis.broadcastDelivered
-              ? t('readOfDelivered', {
-                  read: format.number(kpis.broadcastRead),
-                  delivered: format.number(kpis.broadcastDelivered),
-                })
-              : t('noBroadcasts')}
-          </p>
-        }
-      />
-    </div>
+    <StaggerGrid className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(210px,1fr))]">
+      <StaggerItem>
+        <KpiTile
+          title={t('newConversations')}
+          info={t('newConversationsInfo')}
+          value={format.number(kpis.newConversations)}
+          change={compare(kpis.newConversations, kpis.newConversationsPrevious)}
+          comparisonLabel={comparisonLabel}
+          footer={<Sparkline values={seriesValues(volume.series, 'newConversations')} />}
+        />
+      </StaggerItem>
+      <StaggerItem>
+        <KpiTile
+          title={t('medianReply')}
+          info={t('medianReplyInfo')}
+          value={replies.medianHuman == null ? t('none') : formatDuration(replies.medianHuman)}
+          change={compare(replies.medianHuman, replies.medianHumanPrevious, true)}
+          comparisonLabel={comparisonLabel}
+          footer={<TargetBar value={replies.medianHuman} target={data.replyTargetMinutes} />}
+        />
+      </StaggerItem>
+      <StaggerItem>
+        <KpiTile
+          title={t('resolved')}
+          info={t('resolvedInfo')}
+          value={format.number(kpis.resolved)}
+          change={compare(kpis.resolved, kpis.resolvedPrevious)}
+          comparisonLabel={comparisonLabel}
+          footer={<Sparkline values={seriesValues(volume.series, 'resolved')} />}
+        />
+      </StaggerItem>
+      <StaggerItem>
+        <KpiTile
+          title={t('dealsWon')}
+          info={t('dealsWonInfo')}
+          value={format.number(kpis.dealsWon)}
+          unit={formatCurrency(kpis.dealsWonValue, currency)}
+          change={compare(kpis.dealsWon, kpis.dealsWonPrevious)}
+          comparisonLabel={comparisonLabel}
+          footer={<Sparkline values={seriesValues(volume.series, 'dealsWon')} />}
+        />
+      </StaggerItem>
+      <StaggerItem>
+        <KpiTile
+          title={t('readRate')}
+          info={t('readRateInfo')}
+          value={readRate == null ? t('none') : percent(readRate)}
+          change={compare(readRate, readRatePrevious)}
+          comparisonLabel={comparisonLabel}
+          footer={
+            <p className="pt-3 text-xs text-muted-foreground tabular-nums">
+              {kpis.broadcastDelivered
+                ? t('readOfDelivered', {
+                    read: format.number(kpis.broadcastRead),
+                    delivered: format.number(kpis.broadcastDelivered),
+                  })
+                : t('noBroadcasts')}
+            </p>
+          }
+        />
+      </StaggerItem>
+    </StaggerGrid>
   )
 }

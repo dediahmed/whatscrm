@@ -17,7 +17,13 @@
     "linkInvalid": "이 링크로는 로그인할 수 없습니다. 이메일 인증 중이었다면 이미 인증이 완료되었을 수 있으니 아래에서 로그인하세요. 비밀번호 재설정은 새 링크를 요청한 뒤 요청한 브라우저에서 열어 주세요."
   },
   "Sidebar": {
-    "title": "WhatsApp용 CRM 템플릿",
+    "title": "Agent CRM",
+    "workspaceSubtitle": "WhatsApp 워크스페이스",
+    "groupWorkspace": "워크스페이스",
+    "groupCrm": "CRM",
+    "groupAutomation": "자동화",
+    "collapseSidebar": "사이드바 접기",
+    "expandSidebar": "사이드바 펼치기",
     "primaryNav": "기본 메뉴",
     "dashboard": "대시보드",
     "inbox": "인박스",
@@ -64,6 +70,15 @@
   },
   "ModeToggle": {
     "switchMode": "{mode} 모드로 전환"
+  },
+  "CommandPalette": {
+    "searchButton": "검색",
+    "placeholder": "페이지로 이동하거나 작업 실행...",
+    "empty": "일치하는 명령이 없습니다",
+    "groupNavigation": "탐색",
+    "groupActions": "작업",
+    "toggleTheme": "다크 / 라이트 모드 전환",
+    "closeHint": "ESC"
   },
   "AccountAccess": {
     "unlinkedTitle": "이 사용자가 계정에 연결되어 있지 않음",

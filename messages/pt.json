@@ -17,7 +17,13 @@
     "linkInvalid": "Não foi possível entrar com esse link. Se estava confirmando seu e-mail, ele já pode estar verificado — basta entrar abaixo. Para redefinir a senha, peça um novo link e abra-o no mesmo navegador em que o solicitou."
   },
   "Sidebar": {
-    "title": "Modelo de CRM para WhatsApp",
+    "title": "Agent CRM",
+    "workspaceSubtitle": "Espaço WhatsApp",
+    "groupWorkspace": "Espaço",
+    "groupCrm": "CRM",
+    "groupAutomation": "Automação",
+    "collapseSidebar": "Recolher barra lateral",
+    "expandSidebar": "Expandir barra lateral",
     "primaryNav": "Principal",
     "dashboard": "Painel",
     "inbox": "Caixa de entrada",
@@ -64,6 +70,15 @@
   },
   "ModeToggle": {
     "switchMode": "Mudar para o modo {mode}"
+  },
+  "CommandPalette": {
+    "searchButton": "Buscar",
+    "placeholder": "Ir para uma página ou executar ação...",
+    "empty": "Nenhum comando encontrado",
+    "groupNavigation": "Navegação",
+    "groupActions": "Ações",
+    "toggleTheme": "Alternar modo claro / escuro",
+    "closeHint": "ESC"
   },
   "AccountAccess": {
     "unlinkedTitle": "Este usuário não está vinculado a uma conta",

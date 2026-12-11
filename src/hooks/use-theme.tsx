@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 
 import {
   DEFAULT_MODE,
@@ -37,12 +38,17 @@ import {
  * deserve a different theme than your laptop.
  */
 
+interface ThemeToggleOrigin {
+  clientX?: number;
+  clientY?: number;
+}
+
 interface ThemeContextValue {
   theme: ThemeId;
   setTheme: (next: ThemeId) => void;
   mode: Mode;
-  setMode: (next: Mode) => void;
-  toggleMode: () => void;
+  setMode: (next: Mode, event?: ThemeToggleOrigin) => void;
+  toggleMode: (event?: ThemeToggleOrigin) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -93,21 +99,77 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const setMode = useCallback((next: Mode) => {
-    setModeState(next);
-    if (typeof document !== "undefined") {
-      document.documentElement.dataset.mode = next;
-    }
-    try {
-      localStorage.setItem(MODE_STORAGE_KEY, next);
-    } catch {
-      // Same private-browsing edge case as above.
-    }
-  }, []);
+  const setMode = useCallback(
+    (next: Mode, event?: ThemeToggleOrigin) => {
+      const apply = () => {
+        setModeState(next);
+        if (typeof document !== "undefined") {
+          document.documentElement.dataset.mode = next;
+        }
+        try {
+          localStorage.setItem(MODE_STORAGE_KEY, next);
+        } catch {
+          // Same private-browsing edge case as above.
+        }
+      };
 
-  const toggleMode = useCallback(() => {
-    setMode(mode === "dark" ? "light" : "dark");
-  }, [mode, setMode]);
+      const docWithTransition =
+        typeof document !== "undefined"
+          ? (document as Document & {
+              startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+            })
+          : null;
+
+      const reduceMotion =
+        typeof window !== "undefined" &&
+        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+      if (
+        docWithTransition?.startViewTransition &&
+        next !== mode &&
+        !reduceMotion &&
+        typeof window !== "undefined"
+      ) {
+        const x = event?.clientX ?? window.innerWidth - 48;
+        const y = event?.clientY ?? 32;
+        const maxR = Math.hypot(
+          Math.max(x, window.innerWidth - x),
+          Math.max(y, window.innerHeight - y),
+        );
+        const transition = docWithTransition.startViewTransition(() => {
+          flushSync(apply);
+        });
+        transition.ready
+          .then(() => {
+            document.documentElement.animate(
+              {
+                clipPath: [
+                  `circle(0px at ${x}px ${y}px)`,
+                  `circle(${maxR}px at ${x}px ${y}px)`,
+                ],
+              },
+              {
+                duration: 480,
+                easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+                pseudoElement: "::view-transition-new(root)",
+              },
+            );
+          })
+          .catch(() => {});
+        return;
+      }
+
+      apply();
+    },
+    [mode],
+  );
+
+  const toggleMode = useCallback(
+    (event?: ThemeToggleOrigin) => {
+      setMode(mode === "dark" ? "light" : "dark", event);
+    },
+    [mode, setMode],
+  );
 
   // Sync from other tabs — change theme or mode in tab A, tab B
   // catches up without a refresh.
