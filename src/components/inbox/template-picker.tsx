@@ -88,6 +88,7 @@ export function TemplatePicker({
   const t = useTranslations("Inbox.templatePicker");
 
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
+  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<MessageTemplate | null>(null);
   const [params, setParams] = useState<string[]>([]);
@@ -146,21 +147,17 @@ export function TemplatePicker({
   }
 
   function handleOpenChange(next: boolean) {
-    if (!next) resetSelection();
+    if (!next) {
+      resetSelection();
+      setSearch("");
+    }
     onOpenChange(next);
   }
 
   function pickTemplate(template: MessageTemplate) {
     const slots = collectVariableSlots(template);
-    const noInputsNeeded =
-      slots.bodyVars.length === 0 &&
-      slots.headerVar === null &&
-      slots.urlButtonSlots.length === 0;
-    if (noInputsNeeded) {
-      onSelect(template, { body: [] });
-      handleOpenChange(false);
-      return;
-    }
+    // Always transition to the preview + confirm step so clicking a
+    // 0-variable template doesn't dispatch an outbound message accidentally.
     setSelected(template);
     setParams(new Array(slots.bodyVars.length).fill(""));
     setHeaderText("");
@@ -193,6 +190,16 @@ export function TemplatePicker({
       (s) => (buttonParams[s.index] ?? "").trim().length > 0,
     );
 
+  const filteredTemplates = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return templates;
+    return templates.filter(
+      (tmpl) =>
+        tmpl.name.toLowerCase().includes(q) ||
+        tmpl.body_text.toLowerCase().includes(q),
+    );
+  }, [templates, search]);
+
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="border-border bg-popover sm:max-w-lg">
@@ -209,20 +216,29 @@ export function TemplatePicker({
         </DialogHeader>
 
         {!selected ? (
-          <div className="max-h-[60vh] space-y-2 overflow-y-auto">
-            {loading ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="h-5 w-5 animate-spin text-primary" />
-              </div>
-            ) : templates.length === 0 ? (
-              <div className="rounded-md border border-border bg-background/50 p-6 text-center">
-                <p className="text-sm text-popover-foreground">{t("noApprovedTemplates")}</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {t("noApprovedTemplatesHint")}
-                </p>
-              </div>
-            ) : (
-              templates.map((t) => (
+          <div className="space-y-2">
+            {!loading && templates.length > 0 && (
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={t("sendTemplate")}
+                className="h-8 border-border bg-muted text-sm text-foreground placeholder:text-muted-foreground"
+              />
+            )}
+            <div className="max-h-[60vh] space-y-2 overflow-y-auto">
+              {loading ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                </div>
+              ) : filteredTemplates.length === 0 ? (
+                <div className="rounded-md border border-border bg-background/50 p-6 text-center">
+                  <p className="text-sm text-popover-foreground">{t("noApprovedTemplates")}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {t("noApprovedTemplatesHint")}
+                  </p>
+                </div>
+              ) : (
+                filteredTemplates.map((t) => (
                 <button
                   key={t.id}
                   type="button"
@@ -252,7 +268,8 @@ export function TemplatePicker({
                   </div>
                 </button>
               ))
-            )}
+              )}
+            </div>
           </div>
         ) : (
           <div className="space-y-3">

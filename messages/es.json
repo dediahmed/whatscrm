@@ -51,6 +51,8 @@
     "pipelines": "Pipelines",
     "broadcasts": "Difusiones",
     "automations": "Automatizaciones",
+    "flows": "Flujos",
+    "aiAgents": "Agentes de IA",
     "settings": "Configuración",
     "openMenu": "Abrir menú",
     "openAccountMenu": "Abrir menú de la cuenta",
@@ -1061,7 +1063,8 @@
         "fieldMap": {
           "name": "Nombre",
           "phone": "Teléfono",
-          "email": "Correo"
+          "email": "Correo",
+          "company": "Empresa"
         },
         "sampleName": "Juan Pérez",
         "sampleCompany": "Empresa Ejemplo S.A."
@@ -1600,6 +1603,8 @@
       "delete": "Eliminar",
       "pause": "Pausar",
       "activate": "Activar",
+      "archive": "Archivar",
+      "unarchive": "Restaurar a borrador",
       "fixIssues": "Corrige los problemas de abajo antes de activar",
       "save": "Guardar",
       "descriptionPlaceholder": "Agrega una breve descripción (interna; los clientes no la ven)",
@@ -2114,6 +2119,8 @@
       "neverUsed": "nunca usada",
       "expires": "expira {date}",
       "revoke": "Revocar",
+      "revokeConfirmTitle": "¿Revocar \"{name}\"?",
+      "revokeConfirmDesc": "Cualquier integración que use esta clave de API dejará de funcionar de inmediato.",
       "revokeSuccess": "\"{name}\" revocada",
       "revokeFailed": "Error al revocar la clave",
       "loadFailed": "Error al cargar las claves de API",
@@ -2246,6 +2253,8 @@
       "created": "Respuesta rápida creada.",
       "deleteConfirm": "¿Eliminar esta respuesta rápida?",
       "deleteError": "No se pudo eliminar la respuesta rápida.",
+      "loadError": "No se pudieron cargar las respuestas rápidas.",
+      "delete": "Eliminar",
       "title": "Respuestas rápidas",
       "description": "Fragmentos reutilizables (texto simple o un mensaje interactivo guardado) que los agentes pueden insertar desde el editor de la bandeja de entrada.",
       "new": "Nueva respuesta rápida",

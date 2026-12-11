@@ -26,8 +26,9 @@ import {
  * Renders nothing on the happy path.
  */
 export function AccountAccessAlert() {
-  const { accountStatus, accountStatusDetail, refreshProfile } = useAuth();
+  const { accountStatus, accountStatusDetail, refreshProfile, signOut } = useAuth();
   const t = useTranslations("AccountAccess");
+  const tSidebar = useTranslations("Sidebar");
   const [retrying, setRetrying] = useState(false);
 
   if (accountStatus === "loading" || accountStatus === "ready") return null;
@@ -57,11 +58,16 @@ export function AccountAccessAlert() {
           </span>
         ) : null}
       </AlertDescription>
-      <AlertAction>
+      <AlertAction className="flex items-center gap-2">
         <Button size="sm" variant="outline" onClick={retry} disabled={retrying}>
           {retrying ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
           {t("retry")}
         </Button>
+        {accountStatus === "unlinked" && (
+          <Button size="sm" variant="ghost" onClick={signOut}>
+            {tSidebar("menuSignOut")}
+          </Button>
+        )}
       </AlertAction>
     </Alert>
   );

@@ -47,8 +47,8 @@ export default function ResetPasswordPage() {
     let cancelled = false;
     // The callback wrote the session cookies server-side; the browser
     // client reads them here. No user → the link didn't yield a session.
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (!cancelled) setStatus(user ? "ready" : "expired");
+    supabase.auth.getUser().then(({ data: { user }, error: userErr }) => {
+      if (!cancelled) setStatus(!userErr && user ? "ready" : "expired");
     });
     return () => {
       cancelled = true;

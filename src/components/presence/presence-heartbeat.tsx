@@ -36,6 +36,7 @@ export function PresenceHeartbeat() {
     const supabase = createClient();
     let cancelled = false;
     let lastBeatAt = 0;
+    let loggedFailure = false;
     lastActivityRef.current = Date.now();
 
     const markActive = () => {
@@ -60,9 +61,14 @@ export function PresenceHeartbeat() {
         p_status: currentStatus(),
       });
       if (error && !cancelled) {
-        // Non-fatal: presence is best-effort. Log once per failure so a
-        // misconfigured RPC is visible without spamming.
-        console.error("[PresenceHeartbeat] touch_presence failed:", error.message);
+        // Non-fatal: presence is best-effort. Log once per failure streak so a
+        // misconfigured RPC is visible without spamming every 30s.
+        if (!loggedFailure) {
+          loggedFailure = true;
+          console.error("[PresenceHeartbeat] touch_presence failed:", error.message);
+        }
+      } else if (!error) {
+        loggedFailure = false;
       }
     };
 
@@ -86,6 +92,7 @@ export function PresenceHeartbeat() {
     };
     document.addEventListener("visibilitychange", onReturn);
     window.addEventListener("focus", onReturn);
+    window.addEventListener("online", onReturn);
 
     void beat();
     const interval = setInterval(() => void beat(), HEARTBEAT_MS);
@@ -98,6 +105,7 @@ export function PresenceHeartbeat() {
       );
       document.removeEventListener("visibilitychange", onReturn);
       window.removeEventListener("focus", onReturn);
+      window.removeEventListener("online", onReturn);
     };
   }, [accountId]);
 

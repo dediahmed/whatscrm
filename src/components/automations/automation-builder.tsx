@@ -36,6 +36,8 @@ import {
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { GatedButton } from "@/components/ui/gated-button"
+import { useCan } from "@/hooks/use-can"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
@@ -655,18 +657,33 @@ function SendTemplateFields({
 export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
   const router = useRouter()
   const t = useTranslations("Automations.builder")
+  const tGate = useTranslations("GatedButton")
+  const canManage = useCan("send-messages")
   const isEditing = !!initial.id
   const [state, setState] = useState<BuilderInitial>(initial)
   const [saving, setSaving] = useState(false)
+  const [dirty, setDirty] = useState(false)
   const [expandedId, setExpandedId] = useState<string | null>(null)
 
+  useEffect(() => {
+    if (!dirty) return
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ""
+    }
+    window.addEventListener("beforeunload", onBeforeUnload)
+    return () => window.removeEventListener("beforeunload", onBeforeUnload)
+  }, [dirty])
+
   function patchTop<K extends keyof BuilderInitial>(key: K, value: BuilderInitial[K]) {
+    setDirty(true)
     setState((s) => ({ ...s, [key]: value }))
   }
 
   // --- Step tree mutations (immutable) ---
 
   function updateStep(path: StepPath, updater: (s: BuilderStep) => BuilderStep) {
+    setDirty(true)
     setState((s) => ({ ...s, steps: mapAtPath(s.steps, path, updater) }))
   }
 
@@ -678,19 +695,23 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
       step_config: blankConfig(type),
       branches: type === "condition" ? { yes: [], no: [] } : undefined,
     }
+    setDirty(true)
     setState((s) => ({ ...s, steps: insertAt(s.steps, parent, index, node) }))
     setExpandedId(node.cid)
   }
 
   function deleteStepAt(path: StepPath) {
+    setDirty(true)
     setState((s) => ({ ...s, steps: removeAt(s.steps, path) }))
   }
 
   function moveStepAt(path: StepPath, direction: -1 | 1) {
+    setDirty(true)
     setState((s) => ({ ...s, steps: moveAt(s.steps, path, direction) }))
   }
 
   async function save() {
+    if (!canManage) return
     setSaving(true)
     try {
       const payload = {
@@ -730,6 +751,7 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
         }
         return
       }
+      setDirty(false)
       toast.success(isEditing ? t("toasts.saved") : t("toasts.created"))
       if (!isEditing && body?.automation?.id) {
         router.replace(`/automations/${body.automation.id}/edit`)
@@ -756,25 +778,29 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
         <input
           value={state.name}
           onChange={(e) => patchTop("name", e.target.value)}
+          disabled={!canManage}
           placeholder={t("untitled")}
-          className="min-w-0 flex-1 rounded-md bg-transparent px-2 py-1 text-sm font-semibold text-foreground placeholder:text-muted-foreground focus:bg-muted focus:outline-none sm:text-base"
+          className="min-w-0 flex-1 rounded-md bg-transparent px-2 py-1 text-sm font-semibold text-foreground placeholder:text-muted-foreground focus:bg-muted focus:outline-none disabled:opacity-60 sm:text-base"
         />
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span className="hidden sm:inline">{t("active")}</span>
           <Switch
             checked={state.is_active}
+            disabled={!canManage}
             onCheckedChange={(v) => patchTop("is_active", !!v)}
             aria-label={t("activeAria")}
           />
         </div>
-        <Button
+        <GatedButton
+          canAct={canManage}
+          gateReason={tGate("reasons.createAutomations")}
           onClick={save}
           disabled={saving}
           className="bg-primary text-primary-foreground hover:bg-primary/90"
         >
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           {isEditing ? t("save") : t("saveDraft")}
-        </Button>
+        </GatedButton>
       </header>
 
       {/* Canvas */}

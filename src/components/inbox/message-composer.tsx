@@ -24,6 +24,7 @@ import {
   Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { GatedButton } from "@/components/ui/gated-button";
 import {
   DropdownMenu,
@@ -168,6 +169,8 @@ export function MessageComposer({
   const [interactivePayload, setInteractivePayload] =
     useState<InteractiveMessagePayload>(blankButtonsPayload);
   const [savingQuickReply, setSavingQuickReply] = useState(false);
+  const [quickReplyNaming, setQuickReplyNaming] = useState(false);
+  const [quickReplyTitle, setQuickReplyTitle] = useState("");
   const [quickReplyOpen, setQuickReplyOpen] = useState(false);
 
   // Media attachment state. `draft` holds an uploaded-but-not-yet-sent
@@ -214,6 +217,30 @@ export function MessageComposer({
     }
   }, []);
 
+  const prevConversationIdRef = useRef(conversationId);
+  useEffect(() => {
+    if (prevConversationIdRef.current === conversationId) return;
+    prevConversationIdRef.current = conversationId;
+    setText("");
+    if (textareaRef.current) {
+      textareaRef.current.style.height = "auto";
+    }
+    setSending(false);
+    setDrafting(false);
+    setInteractiveOpen(false);
+    setQuickReplyOpen(false);
+    clearTimer();
+    cancelledRef.current = true;
+    void recorderRef.current?.stop().catch(() => {});
+    recorderRef.current = null;
+    setRecording(false);
+    setRecordSeconds(0);
+    if (draftRef.current) {
+      removeStaged(draftRef.current.path);
+      setDraft(null);
+    }
+  }, [conversationId, clearTimer, removeStaged]);
+
   // Tear down any live recording + timer on unmount so a mid-record
   // navigation doesn't leak the mic, and GC a staged-but-unsent
   // attachment so it doesn't orphan in the bucket.
@@ -237,7 +264,7 @@ export function MessageComposer({
 
   const handleSend = useCallback(async () => {
     const trimmed = text.trim();
-    if (!trimmed || sending || sessionExpired) return;
+    if (!trimmed || sending || sessionExpired || readOnly) return;
 
     setSending(true);
     try {
@@ -249,7 +276,7 @@ export function MessageComposer({
     } finally {
       setSending(false);
     }
-  }, [text, sending, sessionExpired, onSend, replyTo?.id]);
+  }, [text, sending, sessionExpired, readOnly, onSend, replyTo?.id]);
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -273,7 +300,7 @@ export function MessageComposer({
   // composer for the agent to edit + send. Read-only server-side —
   // nothing is sent until the agent hits Send.
   const handleDraft = useCallback(async () => {
-    if (drafting) return;
+    if (drafting || readOnly || sessionExpired) return;
     setDrafting(true);
     try {
       const res = await fetch("/api/ai/draft", {
@@ -311,13 +338,15 @@ export function MessageComposer({
     } finally {
       setDrafting(false);
     }
-  }, [drafting, conversationId, adjustHeight, t]);
+  }, [drafting, readOnly, sessionExpired, conversationId, adjustHeight, t]);
 
   // ---- Interactive message + quick replies --------------------------
 
   const openInteractiveBuilder = useCallback(
     (seed?: InteractiveMessagePayload) => {
       setInteractivePayload(seed ?? blankButtonsPayload());
+      setQuickReplyNaming(false);
+      setQuickReplyTitle("");
       setInteractiveOpen(true);
     },
     [],
@@ -331,8 +360,20 @@ export function MessageComposer({
     }
     onSendInteractive(interactivePayload, replyTo?.id);
     setInteractiveOpen(false);
+    setQuickReplyNaming(false);
+    setQuickReplyTitle("");
     onClearReply?.();
   }, [interactivePayload, onSendInteractive, replyTo?.id, onClearReply]);
+
+  const startSaveAsQuickReply = useCallback(() => {
+    const result = validateInteractivePayload(interactivePayload);
+    if (!result.ok) {
+      toast.error(result.error);
+      return;
+    }
+    setQuickReplyTitle("");
+    setQuickReplyNaming(true);
+  }, [interactivePayload]);
 
   // Persist the current builder payload as a reusable interactive snippet.
   const saveAsQuickReply = useCallback(async () => {
@@ -341,9 +382,7 @@ export function MessageComposer({
       toast.error(result.error);
       return;
     }
-    const title = window
-      .prompt(t("quickReplyNamePrompt"))
-      ?.trim();
+    const title = quickReplyTitle.trim();
     if (!title) return;
     setSavingQuickReply(true);
     try {
@@ -362,12 +401,14 @@ export function MessageComposer({
         return;
       }
       toast.success(t("quickReplySaved"));
+      setQuickReplyNaming(false);
+      setQuickReplyTitle("");
     } catch {
       toast.error(t("quickReplySaveError"));
     } finally {
       setSavingQuickReply(false);
     }
-  }, [interactivePayload, t]);
+  }, [interactivePayload, quickReplyTitle, t]);
 
   // A picked quick reply: text fills the composer; interactive opens the
   // builder pre-filled so the agent can tweak before sending.
@@ -568,15 +609,17 @@ export function MessageComposer({
           <p className="text-xs text-amber-400">
             {t("sessionExpiredHint")}
           </p>
-          <Button
+          <GatedButton
             variant="ghost"
             size="sm"
+            canAct={!readOnly}
+            gateReason={tGate("reasons.sendMessages")}
             className="h-7 text-xs text-amber-400 hover:text-amber-300"
             onClick={onOpenTemplates}
           >
             <LayoutTemplate className="mr-1 h-3 w-3" />
             {t("templates")}
-          </Button>
+          </GatedButton>
         </div>
       )}
 
@@ -735,7 +778,7 @@ export function MessageComposer({
             size="sm"
             canAct={!readOnly}
             gateReason={tGate("reasons.sendMessages")}
-            disabled={drafting}
+            disabled={drafting || sessionExpired}
             title={readOnly ? undefined : t("draftWithAI")}
             className="h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-primary"
             onClick={handleDraft}
@@ -795,7 +838,16 @@ export function MessageComposer({
       )}
 
       {/* Interactive-message builder dialog. */}
-      <Dialog open={interactiveOpen} onOpenChange={setInteractiveOpen}>
+      <Dialog
+        open={interactiveOpen}
+        onOpenChange={(open) => {
+          setInteractiveOpen(open);
+          if (!open) {
+            setQuickReplyNaming(false);
+            setQuickReplyTitle("");
+          }
+        }}
+      >
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{t("interactiveMessage")}</DialogTitle>
@@ -806,24 +858,56 @@ export function MessageComposer({
               onChange={setInteractivePayload}
             />
           </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={savingQuickReply}
-              onClick={saveAsQuickReply}
-            >
-              {savingQuickReply ? (
-                <Loader2 className="mr-1 h-4 w-4 animate-spin" />
-              ) : (
+          {quickReplyNaming ? (
+            <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+              <Input
+                value={quickReplyTitle}
+                onChange={(e) => setQuickReplyTitle(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void saveAsQuickReply();
+                  if (e.key === "Escape") setQuickReplyNaming(false);
+                }}
+                placeholder={t("quickReplyNamePrompt")}
+                disabled={savingQuickReply}
+                className="min-w-44 flex-1 bg-muted text-sm text-foreground"
+                autoFocus
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={savingQuickReply}
+                onClick={() => setQuickReplyNaming(false)}
+              >
+                {t("cancel")}
+              </Button>
+              <Button
+                size="sm"
+                disabled={!quickReplyTitle.trim() || savingQuickReply}
+                onClick={() => void saveAsQuickReply()}
+              >
+                {savingQuickReply && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+                {t("saveAsQuickReply")}
+              </Button>
+            </div>
+          ) : (
+            <DialogFooter>
+              <Button
+                variant="outline"
+                disabled={!validateInteractivePayload(interactivePayload).ok || savingQuickReply}
+                onClick={startSaveAsQuickReply}
+              >
                 <Zap className="mr-1 h-4 w-4" />
-              )}
-              {t("saveAsQuickReply")}
-            </Button>
-            <Button onClick={sendInteractive}>
-              <Send className="mr-1 h-4 w-4" />
-              {t("send")}
-            </Button>
-          </DialogFooter>
+                {t("saveAsQuickReply")}
+              </Button>
+              <Button
+                disabled={!validateInteractivePayload(interactivePayload).ok}
+                onClick={sendInteractive}
+              >
+                <Send className="mr-1 h-4 w-4" />
+                {t("send")}
+              </Button>
+            </DialogFooter>
+          )}
         </DialogContent>
       </Dialog>
 

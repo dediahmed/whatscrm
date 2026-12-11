@@ -20,6 +20,7 @@ import {
   ExternalLink,
   Phone,
   Copy,
+  RotateCcw,
   type LucideIcon,
 } from "lucide-react";
 import { format } from "date-fns";
@@ -53,6 +54,7 @@ interface MessageBubbleProps {
    * stays inline and non-clickable.
    */
   onOpenMedia?: (messageId: string) => void;
+  onRetry?: () => void;
 }
 
 /**
@@ -175,6 +177,7 @@ function MessageContent({
   /** Outbound bubbles sit on the primary fill — badges must invert. */
   isAgent: boolean;
   onOpenMedia?: (messageId: string) => void;
+  onRetry?: () => void;
 }) {
   // Passed to the media bubbles as a no-arg callback; `undefined` when the
   // parent wired up no viewer, which is what makes them non-clickable.
@@ -379,6 +382,7 @@ export function MessageBubble({
   reactions,
   onToggleReaction,
   onOpenMedia,
+  onRetry,
 }: MessageBubbleProps) {
   const t = useTranslations("Inbox.bubble");
 
@@ -452,14 +456,26 @@ export function MessageBubble({
         </div>
       </div>
       {failure && (
-        <p
-          className="mt-0.5 px-1 text-[10px] leading-tight text-muted-foreground"
-          title={failure}
-        >
-          {t("notDelivered")}: {failure}
-        </p>
+        <div className="mt-0.5 flex items-center gap-1.5 px-1">
+          <p
+            className="text-[10px] leading-tight text-muted-foreground"
+            title={failure}
+          >
+            {t("notDelivered")}: {failure}
+          </p>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              aria-label={t("notDelivered")}
+              className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-primary hover:bg-muted"
+            >
+              <RotateCcw className="h-3 w-3" />
+            </button>
+          )}
+        </div>
       )}
-      {reactions && reactions.length > 0 && onToggleReaction && (
+      {reactions && reactions.length > 0 && (
         <MessageReactions
           reactions={reactions}
           onToggle={onToggleReaction}

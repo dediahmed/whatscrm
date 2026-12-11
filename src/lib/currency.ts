@@ -109,3 +109,25 @@ export function formatCompactNumber(value: number): string {
   if (v >= 1_000) return `${(v / 1_000).toFixed(1)}k`;
   return v.toFixed(0);
 }
+
+/**
+ * Sum amounts per currency so mixed-currency deals aren't blindly added
+ * under one symbol. Single-currency sets format identically to
+ * {@link formatCurrency}.
+ */
+export function formatCurrencyTotals(
+  entries: { value?: number | null; currency?: string | null }[],
+  defaultCurrency: string = DEFAULT_CURRENCY,
+): string {
+  const byCode = new Map<string, number>();
+  for (const e of entries) {
+    const code = (e.currency || defaultCurrency).trim().toUpperCase();
+    const amount = Number(e.value || 0);
+    if (amount === 0 && byCode.size > 0) continue;
+    byCode.set(code, (byCode.get(code) ?? 0) + amount);
+  }
+  if (byCode.size === 0) return formatCurrency(0, defaultCurrency);
+  return [...byCode.entries()]
+    .map(([code, amount]) => formatCurrency(amount, code))
+    .join(" + ");
+}

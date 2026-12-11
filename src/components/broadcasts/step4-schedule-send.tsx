@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { ArrowLeft, Send, Loader2, Users, Save } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { GatedButton } from '@/components/ui/gated-button';
 
 interface Step4Props {
   name: string;
@@ -28,6 +29,7 @@ interface Step4Props {
   onBack: () => void;
   isProcessing: boolean;
   progress: number;
+  canSend?: boolean;
 }
 
 export function Step4ScheduleSend({
@@ -40,8 +42,10 @@ export function Step4ScheduleSend({
   onBack,
   isProcessing,
   progress,
+  canSend = true,
 }: Step4Props) {
   const t = useTranslations('Broadcasts.wizard');
+  const tGate = useTranslations('GatedButton');
   const [showConfirm, setShowConfirm] = useState(false);
   const [estimatedReach, setEstimatedReach] = useState<number>(0);
   const [loadingReach, setLoadingReach] = useState(true);
@@ -154,21 +158,25 @@ export function Step4ScheduleSend({
 
         <div className="flex items-center gap-2">
           {onSaveDraft && (
-            <Button
+            <GatedButton
               variant="outline"
+              canAct={canSend}
+              gateReason={tGate('reasons.createBroadcasts')}
               onClick={onSaveDraft}
               disabled={!name.trim() || isProcessing}
               className="border-border text-muted-foreground hover:bg-muted disabled:opacity-50"
             >
               <Save className="h-4 w-4" />
               {t('scheduleSend.saveDraft')}
-            </Button>
+            </GatedButton>
           )}
 
           <Dialog open={showConfirm} onOpenChange={setShowConfirm}>
           <DialogTrigger
             render={
-              <Button
+              <GatedButton
+                canAct={canSend}
+                gateReason={tGate('reasons.createBroadcasts')}
                 disabled={!name.trim() || isProcessing}
                 className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
               />

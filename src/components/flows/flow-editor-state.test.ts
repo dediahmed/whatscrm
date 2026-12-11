@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { renameNodeReferences } from "@/lib/flows/edges";
 import {
   appendNode,
   applyNodePositions,
@@ -172,5 +173,53 @@ describe("appendNode", () => {
   it("does not pick a non-start node as entry", () => {
     const end = buildNewNode("end", []);
     expect(appendNode(baseState, end).entry_node_id).toBeNull();
+  });
+});
+
+describe("renameNodeReferences", () => {
+  it("rewrites single, condition, button, and list targets matching the renamed node key", () => {
+    const nodes: BuilderNode[] = [
+      { node_key: "start", node_type: "start", config: { next_node_key: "step_old" } },
+      {
+        node_key: "cond",
+        node_type: "condition",
+        config: { true_next: "step_old", false_next: "other" },
+      },
+      {
+        node_key: "btns",
+        node_type: "send_buttons",
+        config: {
+          body: "hi",
+          buttons: [
+            { reply_id: "y", title: "Yes", next_node_key: "step_old" },
+            { reply_id: "n", title: "No", next_node_key: "other" },
+          ],
+        },
+      },
+      {
+        node_key: "list",
+        node_type: "send_list",
+        config: {
+          body: "pick",
+          button_label: "Open",
+          sections: [
+            {
+              title: "Sec",
+              rows: [{ reply_id: "r1", title: "Opt 1", next_node_key: "step_old" }],
+            },
+          ],
+        },
+      },
+      { node_key: "step_new", node_type: "end", config: {} },
+    ];
+
+    const updated = renameNodeReferences(nodes, "step_old", "step_new");
+    expect((updated[0].config as { next_node_key: string }).next_node_key).toBe("step_new");
+    expect(updated[1].config).toEqual({ true_next: "step_new", false_next: "other" });
+    expect((updated[2].config as { buttons: Array<{ next_node_key: string }> }).buttons[0].next_node_key).toBe("step_new");
+    expect((updated[2].config as { buttons: Array<{ next_node_key: string }> }).buttons[1].next_node_key).toBe("other");
+    expect(
+      (updated[3].config as { sections: Array<{ rows: Array<{ next_node_key: string }> }> }).sections[0].rows[0].next_node_key,
+    ).toBe("step_new");
   });
 });

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
 import { useAuth } from '@/hooks/use-auth';
+import { useCan } from '@/hooks/use-can';
 import { formatCurrency } from '@/lib/currency';
 import { toast } from 'sonner';
 import type { Contact, Tag, ContactTag, ContactNote, CustomField, ContactCustomValue, Deal, MessageTemplate } from '@/types';
@@ -62,6 +63,7 @@ export function ContactDetailView({
   const locale = useLocale();
   const supabase = createClient();
   const { accountId, defaultCurrency } = useAuth();
+  const canEdit = useCan('send-messages');
 
   const [contact, setContact] = useState<Contact | null>(null);
   const [loading, setLoading] = useState(false);
@@ -89,6 +91,8 @@ export function ContactDetailView({
   const [notes, setNotes] = useState<ContactNote[]>([]);
   const [newNote, setNewNote] = useState('');
   const [savingNote, setSavingNote] = useState(false);
+  const [confirmDeleteNoteId, setConfirmDeleteNoteId] = useState<string | null>(null);
+  const [deletingNoteId, setDeletingNoteId] = useState<string | null>(null);
   const [loadingNotes, setLoadingNotes] = useState(false);
 
   // Custom fields tab
@@ -186,6 +190,7 @@ export function ContactDetailView({
 
   useEffect(() => {
     if (open && contactId) {
+      setConfirmDeleteNoteId(null);
       fetchContact();
       fetchTags();
       fetchNotes();
@@ -202,8 +207,8 @@ export function ContactDetailView({
   }
 
   async function saveDetails() {
-    if (!contactId || !editPhone.trim()) {
-      toast.error(t('toastPhoneRequired'));
+    if (!canEdit || !contactId || !editPhone.trim()) {
+      if (canEdit) toast.error(t('toastPhoneRequired'));
       return;
     }
 
@@ -240,7 +245,7 @@ export function ContactDetailView({
   }
 
   async function toggleTag(tagId: string) {
-    if (!contactId) return;
+    if (!canEdit || !contactId) return;
     setSavingTags(true);
 
     const isSelected = contactTagIds.includes(tagId);
@@ -261,7 +266,7 @@ export function ContactDetailView({
   }
 
   async function addNote() {
-    if (!contactId || !newNote.trim()) return;
+    if (!canEdit || !contactId || !newNote.trim()) return;
     setSavingNote(true);
 
     const {
@@ -292,10 +297,14 @@ export function ContactDetailView({
   }
 
   async function deleteNote(noteId: string) {
+    if (!canEdit || deletingNoteId) return;
+    setDeletingNoteId(noteId);
     const { error } = await supabase
       .from('contact_notes')
       .delete()
       .eq('id', noteId);
+    setDeletingNoteId(null);
+    setConfirmDeleteNoteId(null);
 
     if (error) {
       toast.error(t('toastNoteDeleteFailed'));
@@ -306,7 +315,7 @@ export function ContactDetailView({
   }
 
   async function saveCustomFields() {
-    if (!contactId) return;
+    if (!canEdit || !contactId) return;
     setSavingCustom(true);
 
     try {
@@ -342,7 +351,7 @@ export function ContactDetailView({
     template: MessageTemplate,
     values: TemplateSendValues,
   ) {
-    if (!contactId) return;
+    if (!canEdit || !contactId) return;
     setSendingTemplate(true);
     try {
       const res = await fetch('/api/whatsapp/send', {
@@ -447,19 +456,21 @@ export function ContactDetailView({
                 </div>
               </div>
               <div className="mt-3">
-                <Button
-                  size="sm"
-                  onClick={() => setTemplatePickerOpen(true)}
-                  disabled={sendingTemplate}
-                  className="bg-primary text-primary-foreground hover:bg-primary/90"
-                >
-                  {sendingTemplate ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <LayoutTemplate className="size-4" />
-                  )}
-                  {t('sendTemplateBtn')}
-                </Button>
+                {canEdit && (
+                  <Button
+                    size="sm"
+                    onClick={() => setTemplatePickerOpen(true)}
+                    disabled={sendingTemplate}
+                    className="bg-primary text-primary-foreground hover:bg-primary/90"
+                  >
+                    {sendingTemplate ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <LayoutTemplate className="size-4" />
+                    )}
+                    {t('sendTemplateBtn')}
+                  </Button>
+                )}
               </div>
             </SheetHeader>
 
@@ -506,6 +517,7 @@ export function ContactDetailView({
                     <Input
                       value={editName}
                       onChange={(e) => setEditName(e.target.value)}
+                      disabled={!canEdit}
                       className="bg-muted border-border text-foreground h-8 text-sm"
                     />
                   </div>
@@ -516,6 +528,7 @@ export function ContactDetailView({
                     <Input
                       value={editPhone}
                       onChange={(e) => setEditPhone(e.target.value)}
+                      disabled={!canEdit}
                       className="bg-muted border-border text-foreground h-8 text-sm"
                     />
                   </div>
@@ -524,6 +537,7 @@ export function ContactDetailView({
                     <Input
                       value={editEmail}
                       onChange={(e) => setEditEmail(e.target.value)}
+                      disabled={!canEdit}
                       className="bg-muted border-border text-foreground h-8 text-sm"
                     />
                   </div>
@@ -532,22 +546,25 @@ export function ContactDetailView({
                     <Input
                       value={editCompany}
                       onChange={(e) => setEditCompany(e.target.value)}
+                      disabled={!canEdit}
                       className="bg-muted border-border text-foreground h-8 text-sm"
                     />
                   </div>
-                  <Button
-                    onClick={saveDetails}
-                    disabled={savingDetails}
-                    className="bg-primary hover:bg-primary/90 text-primary-foreground w-full"
-                    size="sm"
-                  >
-                    {savingDetails ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <Save className="size-3.5" />
-                    )}
-                    {t('saveChangesBtn')}
-                  </Button>
+                  {canEdit && (
+                    <Button
+                      onClick={saveDetails}
+                      disabled={savingDetails}
+                      className="bg-primary hover:bg-primary/90 text-primary-foreground w-full"
+                      size="sm"
+                    >
+                      {savingDetails ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <Save className="size-3.5" />
+                      )}
+                      {t('saveChangesBtn')}
+                    </Button>
+                  )}
                 </div>
               </TabsContent>
 
@@ -569,8 +586,10 @@ export function ContactDetailView({
                           <button
                             key={tag.id}
                             onClick={() => toggleTag(tag.id)}
-                            disabled={savingTags}
-                            className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium transition-all cursor-pointer ${
+                            disabled={savingTags || !canEdit}
+                            className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium transition-all disabled:cursor-default ${
+                              canEdit ? 'cursor-pointer' : ''
+                            } ${
                               selected
                                 ? 'ring-2 ring-primary ring-offset-1 ring-offset-border'
                                 : 'opacity-50 hover:opacity-80'
@@ -592,27 +611,29 @@ export function ContactDetailView({
 
               {/* Notes Tab */}
               <TabsContent value="notes" className="flex-1 flex flex-col min-h-0 px-4 py-3">
-                <div className="space-y-2 mb-3">
-                  <Textarea
-                    value={newNote}
-                    onChange={(e) => setNewNote(e.target.value)}
-                    placeholder={t('notesTab.placeholder')}
-                    className="bg-muted border-border text-foreground placeholder:text-muted-foreground min-h-[60px] text-sm resize-none"
-                  />
-                  <Button
-                    onClick={addNote}
-                    disabled={!newNote.trim() || savingNote}
-                    className="bg-primary hover:bg-primary/90 text-primary-foreground"
-                    size="sm"
-                  >
-                    {savingNote ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <Plus className="size-3.5" />
-                    )}
-                    {t('notesTab.save')}
-                  </Button>
-                </div>
+                {canEdit && (
+                  <div className="space-y-2 mb-3">
+                    <Textarea
+                      value={newNote}
+                      onChange={(e) => setNewNote(e.target.value)}
+                      placeholder={t('notesTab.placeholder')}
+                      className="bg-muted border-border text-foreground placeholder:text-muted-foreground min-h-[60px] text-sm resize-none"
+                    />
+                    <Button
+                      onClick={addNote}
+                      disabled={!newNote.trim() || savingNote}
+                      className="bg-primary hover:bg-primary/90 text-primary-foreground"
+                      size="sm"
+                    >
+                      {savingNote ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <Plus className="size-3.5" />
+                      )}
+                      {t('notesTab.save')}
+                    </Button>
+                  </div>
+                )}
 
                 <div className="flex-1 overflow-y-auto space-y-2">
                   {loadingNotes ? (
@@ -633,12 +654,41 @@ export function ContactDetailView({
                           <p className="text-sm text-muted-foreground whitespace-pre-wrap flex-1">
                             {note.note_text}
                           </p>
-                          <button
-                            onClick={() => deleteNote(note.id)}
-                            className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-red-400 transition-all cursor-pointer shrink-0"
-                          >
-                            <Trash2 className="size-3.5" />
-                          </button>
+                          {canEdit && (
+                            confirmDeleteNoteId === note.id ? (
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  disabled={deletingNoteId === note.id}
+                                  onClick={() => deleteNote(note.id)}
+                                  aria-label={t('notesTab.noNotes')}
+                                  className="rounded p-1 text-red-400 hover:bg-red-500/15"
+                                >
+                                  {deletingNoteId === note.id ? (
+                                    <Loader2 className="size-3.5 animate-spin" />
+                                  ) : (
+                                    <Check className="size-3.5" />
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={deletingNoteId === note.id}
+                                  onClick={() => setConfirmDeleteNoteId(null)}
+                                  className="rounded p-1 text-muted-foreground hover:bg-muted"
+                                >
+                                  <X className="size-3.5" />
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteNoteId(note.id)}
+                                className="opacity-70 hover:opacity-100 text-muted-foreground hover:text-red-400 transition-opacity cursor-pointer shrink-0"
+                              >
+                                <Trash2 className="size-3.5" />
+                              </button>
+                            )
+                          )}
                         </div>
                         <p className="text-xs text-muted-foreground mt-1.5">
                           {new Date(note.created_at).toLocaleDateString(locale, {
@@ -680,24 +730,27 @@ export function ContactDetailView({
                               [field.id]: e.target.value,
                             }))
                           }
+                          disabled={!canEdit}
                           placeholder={t('enterCustomField', { name: field.field_name })}
                           className="bg-muted border-border text-foreground h-8 text-sm placeholder:text-muted-foreground"
                         />
                       </div>
                     ))}
-                    <Button
-                      onClick={saveCustomFields}
-                      disabled={savingCustom}
-                      className="bg-primary hover:bg-primary/90 text-primary-foreground w-full"
-                      size="sm"
-                    >
-                      {savingCustom ? (
-                        <Loader2 className="size-3.5 animate-spin" />
-                      ) : (
-                        <Save className="size-3.5" />
-                      )}
-                      {t('saveCustomFieldsBtn')}
-                    </Button>
+                    {canEdit && (
+                      <Button
+                        onClick={saveCustomFields}
+                        disabled={savingCustom}
+                        className="bg-primary hover:bg-primary/90 text-primary-foreground w-full"
+                        size="sm"
+                      >
+                        {savingCustom ? (
+                          <Loader2 className="size-3.5 animate-spin" />
+                        ) : (
+                          <Save className="size-3.5" />
+                        )}
+                        {t('saveCustomFieldsBtn')}
+                      </Button>
+                    )}
                   </div>
                 )}
               </TabsContent>

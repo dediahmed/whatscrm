@@ -150,7 +150,7 @@ export default function PipelinesPage() {
       setLoading(true);
       let list = await loadPipelines();
 
-      if (list.length === 0 && accountId && !seedAttempted.current) {
+      if (list.length === 0 && accountId && canEditSettings && !seedAttempted.current) {
         seedAttempted.current = true;
         const seeded = await seedDefaultPipeline();
         if (seeded) list = await loadPipelines();
@@ -170,7 +170,7 @@ export default function PipelinesPage() {
     return () => {
       cancelled = true;
     };
-  }, [loadPipelines, seedDefaultPipeline, accountId]);
+  }, [loadPipelines, seedDefaultPipeline, accountId, canEditSettings]);
 
   // Load stages + deals whenever selected pipeline changes.
   // Clearing on no-selection is a legitimate sync with URL/prop
@@ -217,8 +217,37 @@ export default function PipelinesPage() {
     setDeals(await loadDeals(selectedPipelineId));
   }, [loadDeals, selectedPipelineId]);
 
+  useEffect(() => {
+    if (!accountId || !selectedPipelineId) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleDealsRefresh = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        void refreshDeals();
+      }, 400);
+    };
+    const channel = supabase
+      .channel(`pipelines-realtime:${accountId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "deals",
+          filter: `account_id=eq.${accountId}`,
+        },
+        scheduleDealsRefresh,
+      )
+      .subscribe();
+    return () => {
+      if (timer) clearTimeout(timer);
+      supabase.removeChannel(channel);
+    };
+  }, [accountId, selectedPipelineId, supabase, refreshDeals]);
+
   const handleDealMoved = useCallback(
     async (dealId: string, newStageId: string) => {
+      if (!canCreateDeals) return;
       // Optimistic update — board already animated; just persist.
       setDeals((prev) =>
         prev.map((d) => (d.id === dealId ? { ...d, stage_id: newStageId } : d)),
@@ -232,16 +261,17 @@ export default function PipelinesPage() {
         refreshDeals();
       }
     },
-    [supabase, refreshDeals, t],
+    [canCreateDeals, supabase, refreshDeals, t],
   );
 
   const handleAddDeal = useCallback(
     (stageId?: string) => {
+      if (!canCreateDeals) return;
       setEditingDeal(null);
       setDefaultStageId(stageId ?? stages[0]?.id ?? "");
       setDealFormOpen(true);
     },
-    [stages],
+    [canCreateDeals, stages],
   );
 
   const handleEditDeal = useCallback((deal: Deal) => {
@@ -251,6 +281,7 @@ export default function PipelinesPage() {
   }, []);
 
   async function handleCreatePipeline() {
+    if (!canEditSettings) return;
     const name = newPipelineName.trim();
     if (!name) return;
     setCreating(true);
@@ -355,15 +386,17 @@ export default function PipelinesPage() {
                   {p.name}
                 </DropdownMenuItem>
               ))}
-              <DropdownMenuSeparator className="bg-border" />
-              {selectedPipeline && (
-                <DropdownMenuItem
-                  onClick={() => setSettingsOpen(true)}
-                  className="text-popover-foreground"
-                >
-                  <Settings className="mr-2 h-3.5 w-3.5" />
-                  {t("managePipelines")}
-                </DropdownMenuItem>
+              {canEditSettings && selectedPipeline && (
+                <>
+                  <DropdownMenuSeparator className="bg-border" />
+                  <DropdownMenuItem
+                    onClick={() => setSettingsOpen(true)}
+                    className="text-popover-foreground"
+                  >
+                    <Settings className="mr-2 h-3.5 w-3.5" />
+                    {t("managePipelines")}
+                  </DropdownMenuItem>
+                </>
               )}
             </DropdownMenuContent>
           </DropdownMenu>
@@ -419,6 +452,7 @@ export default function PipelinesPage() {
           <PipelineBoard
             stages={stages}
             deals={deals}
+            canEdit={canCreateDeals}
             onDealMoved={handleDealMoved}
             onAddDeal={handleAddDeal}
             onEditDeal={handleEditDeal}

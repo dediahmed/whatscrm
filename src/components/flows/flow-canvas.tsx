@@ -57,12 +57,18 @@ import {
   type OnNodeDrag,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
 
 import { useTranslations } from 'next-intl';
 
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import {
   Sheet,
   SheetContent,
@@ -96,7 +102,11 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useFlowEditor } from './flow-editor-state';
-import { NodeConfigForm } from './forms/node-config-form';
+import {
+  EntryPicker,
+  NodeConfigWithAdvanced,
+  TriggerPanel,
+} from './flow-builder';
 
 // React-Flow node `data` payload — the bits our custom renderer needs.
 interface NodeData extends Record<string, unknown> {
@@ -278,12 +288,15 @@ function FlowCanvasInner() {
   const {
     state,
     setState,
+    issues,
+    updateNode,
     updateNodeConfig,
     updateNodePosition,
     updateNodePositions,
     removeNode,
     flashKey,
   } = useFlowEditor();
+  const [triggerDialogOpen, setTriggerDialogOpen] = useState(false);
   const reactFlow = useReactFlow();
   const builderNodes = state.nodes;
   const entryNodeId = state.entry_node_id;
@@ -499,6 +512,17 @@ function FlowCanvasInner() {
     [selectedNodeKey, updateNodeConfig]
   );
 
+  const onSelectedUpdateNode = useCallback(
+    (patch: Partial<BuilderNode>) => {
+      if (!selectedNodeKey) return;
+      updateNode(selectedNodeKey, patch);
+      if (patch.node_key && patch.node_key !== selectedNodeKey) {
+        setSelectedNodeKey(patch.node_key);
+      }
+    },
+    [selectedNodeKey, updateNode]
+  );
+
   const handleDeleteSelected = useCallback(() => {
     if (!selectedNodeKey) return;
     removeNode(selectedNodeKey);
@@ -569,17 +593,45 @@ function FlowCanvasInner() {
             maskColor="color-mix(in oklch, var(--background) 70%, transparent)"
             className="!border-border !bg-card !rounded-xl !border !shadow-[0_6px_20px_-8px_rgba(0,0,0,0.5)]"
           />
-          <Panel position="top-left" className="!top-4 !left-4">
+          <Panel position="top-left" className="!top-4 !left-4 flex items-center gap-2">
             <CanvasAddNodeButton t={t} />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setTriggerDialogOpen(true)}
+              className="border-border bg-card/95 hover:bg-muted h-9 gap-1.5 px-3 text-[13px] font-medium shadow-[0_6px_20px_-8px_rgba(0,0,0,0.5)]"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              {t('triggerTitle')}
+            </Button>
           </Panel>
         </ReactFlow>
       </div>
+
+      <Dialog open={triggerDialogOpen} onOpenChange={setTriggerDialogOpen}>
+        <DialogContent className="bg-popover text-popover-foreground sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{t('triggerTitle')}</DialogTitle>
+          </DialogHeader>
+          <div className="flex max-h-[70vh] flex-col gap-4 overflow-y-auto pr-1">
+            <TriggerPanel
+              state={state}
+              setState={setState}
+              triggerIssues={issues.filter((i) => i.scope === 'trigger')}
+              t={t}
+            />
+            <EntryPicker state={state} setState={setState} t={t} />
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <NodeEditSheet
         node={selectedNode}
         isEntry={selectedNode?.node_key === entryNodeId}
         allNodes={builderNodes}
         onClose={() => setSelectedNodeKey(null)}
+        onUpdate={onSelectedUpdateNode}
         onUpdateConfig={onSelectedUpdateConfig}
         onDelete={handleDeleteSelected}
         onSetEntry={handleSetEntry}
@@ -600,6 +652,7 @@ function NodeEditSheet({
   isEntry,
   allNodes,
   onClose,
+  onUpdate,
   onUpdateConfig,
   onDelete,
   onSetEntry,
@@ -609,6 +662,7 @@ function NodeEditSheet({
   isEntry: boolean;
   allNodes: BuilderNode[];
   onClose: () => void;
+  onUpdate: (patch: Partial<BuilderNode>) => void;
   onUpdateConfig: (patch: Record<string, unknown>) => void;
   onDelete: () => void;
   onSetEntry: () => void;
@@ -653,11 +707,12 @@ function NodeEditSheet({
         </SheetHeader>
 
         <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
-          <NodeConfigForm
+          <NodeConfigWithAdvanced
             node={node}
             allNodes={allNodes}
-            showAdvanced={false}
+            onUpdate={onUpdate}
             onUpdateConfig={onUpdateConfig}
+            t={t}
           />
         </div>
 

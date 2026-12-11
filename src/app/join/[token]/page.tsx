@@ -26,7 +26,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { toast } from 'sonner';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import {
   AlertTriangle,
   CheckCircle,
@@ -78,6 +78,7 @@ export default function JoinPage() {
   const params = useParams<{ token: string }>();
   const token = params?.token;
   const t = useTranslations('JoinPage');
+  const locale = useLocale();
   // Role labels are shared with Settings → Members so the invite page
   // and the member list always agree on what a role is called.
   const tRoles = useTranslations('Settings.roles');
@@ -260,6 +261,14 @@ export default function JoinPage() {
                   {t('createNewAccount')}
                 </Button>
               </Link>
+              <Link href="/login">
+                <Button
+                  variant="outline"
+                  className="w-full border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  {t('signIn')}
+                </Button>
+              </Link>
             </>
           ) : (
             <>
@@ -298,7 +307,7 @@ export default function JoinPage() {
       <CardDescription className="text-muted-foreground">
         {t.rich('joinAs', {
           role: tRoles(peek.role),
-          date: new Date(peek.expires_at).toLocaleDateString(undefined, {
+          date: new Date(peek.expires_at).toLocaleDateString(locale, {
             year: 'numeric',
             month: 'short',
             day: 'numeric',

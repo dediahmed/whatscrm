@@ -9,7 +9,7 @@ interface MessageReactionsProps {
   reactions: MessageReaction[];
   /** Toggle the agent's reaction. If the agent already has this emoji →
    *  caller should send empty to remove; otherwise swap/add. */
-  onToggle: (emoji: string) => void;
+  onToggle?: (emoji: string) => void;
 }
 
 export function MessageReactions({
@@ -26,10 +26,11 @@ export function MessageReactions({
         <button
           key={g.emoji}
           type="button"
-          onClick={() => onToggle(g.emoji)}
+          disabled={!onToggle}
+          onClick={() => onToggle?.(g.emoji)}
           aria-pressed={g.byBusiness}
           className={cn(
-            "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] leading-none transition-colors",
+            "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] leading-none transition-colors disabled:cursor-default",
             g.byBusiness
               ? "border-primary/60 bg-primary/15 text-primary hover:bg-primary/25"
               : "border-border bg-muted/80 text-foreground hover:bg-muted",

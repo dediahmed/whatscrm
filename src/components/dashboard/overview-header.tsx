@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useCan } from '@/hooks/use-can'
 import {
   OVERVIEW_RANGES,
   minutesBetween,
@@ -52,6 +53,7 @@ export function OverviewHeader({
 }) {
   const t = useTranslations('Dashboard.overview.header')
   const router = useRouter()
+  const canCreate = useCan('send-messages')
   const formatDuration = useFormatDuration()
   const firstName = name?.trim().split(/\s+/)[0] || null
 
@@ -97,21 +99,23 @@ export function OverviewHeader({
             ))}
           </TabsList>
         </Tabs>
-        <DropdownMenu>
-          <DropdownMenuTrigger className={buttonVariants({ size: 'sm' })}>
-            <Plus aria-hidden />
-            {t('new')}
-            <ChevronDown className="opacity-70" aria-hidden />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            {NEW_ITEMS.map(({ key, href, icon: Icon }) => (
-              <DropdownMenuItem key={key} onClick={() => router.push(href)}>
-                <Icon aria-hidden />
-                {t(key)}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {canCreate && (
+          <DropdownMenu>
+            <DropdownMenuTrigger className={buttonVariants({ size: 'sm' })}>
+              <Plus aria-hidden />
+              {t('new')}
+              <ChevronDown className="opacity-70" aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              {NEW_ITEMS.map(({ key, href, icon: Icon }) => (
+                <DropdownMenuItem key={key} onClick={() => router.push(href)}>
+                  <Icon aria-hidden />
+                  {t(key)}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
     </div>
   )

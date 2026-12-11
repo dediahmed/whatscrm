@@ -82,7 +82,7 @@ function SignupPageInner() {
       password,
       options: {
         data: {
-          full_name: fullName,
+          full_name: fullName.trim(),
         },
         emailRedirectTo,
       },
@@ -172,6 +172,7 @@ function SignupPageInner() {
               <Input
                 id="fullName"
                 type="text"
+                autoComplete="name"
                 placeholder={t("fullNamePlaceholder")}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
@@ -187,6 +188,7 @@ function SignupPageInner() {
               <Input
                 id="email"
                 type="email"
+                autoComplete="email"
                 placeholder={t("emailPlaceholder")}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -202,6 +204,8 @@ function SignupPageInner() {
               <Input
                 id="password"
                 type="password"
+                autoComplete="new-password"
+                minLength={6}
                 placeholder={t("passwordPlaceholder")}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -217,6 +221,8 @@ function SignupPageInner() {
               <Input
                 id="confirmPassword"
                 type="password"
+                autoComplete="new-password"
+                minLength={6}
                 placeholder={t("confirmPasswordPlaceholder")}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}

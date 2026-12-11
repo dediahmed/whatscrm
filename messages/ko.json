@@ -51,6 +51,8 @@
     "pipelines": "파이프라인",
     "broadcasts": "브로드캐스트",
     "automations": "자동화",
+    "flows": "플로우",
+    "aiAgents": "AI 에이전트",
     "settings": "설정",
     "openMenu": "메뉴 열기",
     "openAccountMenu": "계정 메뉴 열기",
@@ -1061,7 +1063,8 @@
         "fieldMap": {
           "name": "이름",
           "phone": "전화번호",
-          "email": "이메일"
+          "email": "이메일",
+          "company": "회사"
         },
         "sampleName": "홍길동",
         "sampleCompany": "예시 주식회사"
@@ -1600,6 +1603,8 @@
       "delete": "삭제",
       "pause": "일시 중지",
       "activate": "활성화",
+      "archive": "보관",
+      "unarchive": "초안으로 복원",
       "fixIssues": "활성화하기 전에 아래 문제를 해결하세요",
       "save": "저장",
       "descriptionPlaceholder": "짧은 설명을 추가하세요 (내부용 — 고객에게는 보이지 않습니다)",
@@ -2114,6 +2119,8 @@
       "neverUsed": "사용한 적 없음",
       "expires": "{date} 만료",
       "revoke": "취소",
+      "revokeConfirmTitle": "\"{name}\"을(를) 취소할까요?",
+      "revokeConfirmDesc": "이 API 키를 사용하는 모든 연동이 즉시 작동을 중지합니다.",
       "revokeSuccess": "\"{name}\"을(를) 취소했습니다",
       "revokeFailed": "키를 취소하지 못했습니다",
       "loadFailed": "API 키를 불러오지 못했습니다",
@@ -2246,6 +2253,8 @@
       "created": "빠른 답장을 만들었습니다.",
       "deleteConfirm": "이 빠른 답장을 삭제할까요?",
       "deleteError": "빠른 답장을 삭제하지 못했습니다.",
+      "loadError": "빠른 답장을 불러오지 못했습니다.",
+      "delete": "삭제",
       "title": "빠른 답장",
       "description": "상담원이 인박스 작성기에서 삽입할 수 있는 재사용 가능한 문구(일반 텍스트 또는 저장된 인터랙티브 메시지)입니다.",
       "new": "새 빠른 답장",

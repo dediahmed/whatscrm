@@ -14,6 +14,14 @@ import {
   CardTitle,
   CardDescription,
 } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { useTranslations } from 'next-intl';
 
 interface DocSummary {
@@ -41,6 +49,8 @@ export function AiKnowledgeCard({
   const [content, setContent] = useState('');
   const [saving, setSaving] = useState(false);
   const [reindexing, setReindexing] = useState(false);
+  const [confirmDeleteDoc, setConfirmDeleteDoc] = useState<DocSummary | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const loadedAccountIdRef = useRef<string | null>(null);
   const t = useTranslations('Settings.aiKnowledge');
 
@@ -65,12 +75,14 @@ export function AiKnowledgeCard({
   }, [accountId, fetchDocs]);
 
   const openNew = () => {
+    if (!canEdit) return;
     setEditing('new');
     setTitle('');
     setContent('');
   };
 
   const openEdit = async (id: string) => {
+    if (!canEdit) return;
     try {
       const res = await fetch(`/api/ai/knowledge/${id}`);
       const data = await res.json();
@@ -93,6 +105,7 @@ export function AiKnowledgeCard({
   };
 
   const save = async () => {
+    if (!canEdit) return;
     if (!title.trim() || !content.trim()) {
       toast.error(t('titleContentRequired'));
       return;
@@ -126,21 +139,27 @@ export function AiKnowledgeCard({
   };
 
   const remove = async (id: string) => {
+    if (!canEdit || deletingId) return;
+    setDeletingId(id);
     try {
       const res = await fetch(`/api/ai/knowledge/${id}`, { method: 'DELETE' });
       if (res.ok) {
         toast.success(t('removeSuccess'));
         setDocs((d) => d.filter((x) => x.id !== id));
+        setConfirmDeleteDoc(null);
       } else {
         const data = await res.json();
         toast.error(data.error ?? t('removeFailed'));
       }
     } catch {
       toast.error(t('removeFailed'));
+    } finally {
+      setDeletingId(null);
     }
   };
 
   const reindex = async () => {
+    if (!canEdit) return;
     setReindexing(true);
     try {
       const res = await fetch('/api/ai/knowledge/reindex', { method: 'POST' });
@@ -226,10 +245,15 @@ export function AiKnowledgeCard({
                           variant="ghost"
                           size="sm"
                           className="h-8 w-8 p-0 text-destructive hover:text-destructive"
-                          onClick={() => void remove(doc.id)}
+                          disabled={deletingId === doc.id}
+                          onClick={() => setConfirmDeleteDoc(doc)}
                           title={t('deleteDoc')}
                         >
-                          <Trash2 className="h-4 w-4" />
+                          {deletingId === doc.id ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-4 w-4" />
+                          )}
                         </Button>
                       </span>
                     )}
@@ -299,6 +323,43 @@ export function AiKnowledgeCard({
           </>
         )}
       </CardContent>
+
+      <Dialog
+        open={confirmDeleteDoc !== null}
+        onOpenChange={(open) => {
+          if (!open && !deletingId) setConfirmDeleteDoc(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('deleteDoc')}</DialogTitle>
+            {confirmDeleteDoc && (
+              <DialogDescription>{confirmDeleteDoc.title}</DialogDescription>
+            )}
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setConfirmDeleteDoc(null)}
+              disabled={!!deletingId}
+            >
+              {t('cancel')}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => confirmDeleteDoc && void remove(confirmDeleteDoc.id)}
+              disabled={!!deletingId}
+            >
+              {deletingId ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Trash2 className="mr-2 h-4 w-4" />
+              )}
+              {t('deleteDoc')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

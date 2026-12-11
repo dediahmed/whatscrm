@@ -57,32 +57,39 @@ function DashboardPageInner() {
   const requestRef = useRef(0)
   const debounceRef = useRef<number | null>(null)
 
-  const refresh = useCallback((days: OverviewRange) => {
-    const request = ++requestRef.current
-    loadOverview(createClient(), days, browserTimeZone())
-      .then((data) => {
-        if (request !== requestRef.current) return
-        setOverview(data)
-        setFailed(false)
-        setNow(Date.now())
-      })
+  const refreshActivity = useCallback(() => {
+    loadActivity(createClient(), 50)
+      .then((items) => setActivity(items))
       .catch((err) => {
-        if (request !== requestRef.current) return
-        console.error('[dashboard] overview failed:', err)
-        setFailed(true)
+        console.error('[dashboard] activity failed:', err)
+        setActivity((prev) => prev ?? [])
       })
+      .finally(() => setActivityLoading(false))
   }, [])
+
+  const refresh = useCallback(
+    (days: OverviewRange) => {
+      const request = ++requestRef.current
+      loadOverview(createClient(), days, browserTimeZone())
+        .then((data) => {
+          if (request !== requestRef.current) return
+          setOverview(data)
+          setFailed(false)
+          setNow(Date.now())
+        })
+        .catch((err) => {
+          if (request !== requestRef.current) return
+          console.error('[dashboard] overview failed:', err)
+          setFailed(true)
+        })
+      refreshActivity()
+    },
+    [refreshActivity],
+  )
 
   useEffect(() => {
     refresh(range)
   }, [range, refresh])
-
-  useEffect(() => {
-    loadActivity(createClient(), 50)
-      .then(setActivity)
-      .catch((err) => console.error('[dashboard] activity failed:', err))
-      .finally(() => setActivityLoading(false))
-  }, [])
 
   useEffect(() => {
     const tick = window.setInterval(() => {

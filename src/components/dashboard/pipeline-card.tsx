@@ -46,8 +46,8 @@ export function PipelineCard({
       <CardHeader>
         <CardTitle>{t('title')}</CardTitle>
         <CardDescription>{t('description')}</CardDescription>
-        <CardAction>
-          {pipelines.length > 1 ? (
+        <CardAction className="flex items-center gap-1.5">
+          {pipelines.length > 1 && (
             <Select value={pipelineId ?? ''} onValueChange={(v) => setChosen(String(v))}>
               <SelectTrigger size="sm" className="max-w-40" aria-label={t('choosePipeline')}>
                 <SelectValue>{pipelineName}</SelectValue>
@@ -60,11 +60,10 @@ export function PipelineCard({
                 ))}
               </SelectContent>
             </Select>
-          ) : (
-            <Link href="/pipelines" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-              {t('link')}
-            </Link>
           )}
+          <Link href="/pipelines" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+            {t('link')}
+          </Link>
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-3">

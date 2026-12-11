@@ -41,6 +41,19 @@ describe("unreadCountChange", () => {
     ).toEqual({ kind: "delta", delta: -1 });
   });
 
+  it("ignores updates to an already-read notification", () => {
+    expect(
+      unreadCountChange(
+        {
+          eventType: "UPDATE",
+          new: { account_id: ACCOUNT, read_at: "2026-10-16T00:00:00Z" },
+          old: { account_id: ACCOUNT, read_at: "2026-10-16T00:00:00Z" },
+        },
+        ACCOUNT,
+      ),
+    ).toEqual({ kind: "delta", delta: 0 });
+  });
+
   it("ignores a read update from another account", () => {
     expect(
       unreadCountChange(

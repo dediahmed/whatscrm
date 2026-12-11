@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { Check, Loader2, Plus, Trash2, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 interface CustomFieldsManagerProps {
@@ -151,13 +151,6 @@ export function CustomFieldsPanel() {
   }
 
   async function handleDelete(field: CustomField) {
-    if (
-      !window.confirm(
-        t('deleteConfirm', { name: field.field_name })
-      )
-    ) {
-      return;
-    }
     setBusyId(field.id);
     const { error } = await supabase
       .from('custom_fields')
@@ -217,7 +210,7 @@ export function CustomFieldsPanel() {
           <ul className="divide-y divide-border">
             {fields.map((field) => (
               <FieldRow
-                key={field.id}
+                key={`${field.id}:${field.field_name}`}
                 field={field}
                 busy={busyId === field.id}
                 onRename={handleRename}
@@ -246,6 +239,7 @@ function FieldRow({
 }) {
   const t = useTranslations('Contacts.customFields');
   const [name, setName] = useState(field.field_name);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   async function commit() {
     if (name.trim() === field.field_name) {
@@ -269,20 +263,51 @@ function FieldRow({
         aria-label={t('renameAria', { name: field.field_name })}
         className="focus:border-primary h-8 border-transparent bg-transparent text-foreground hover:border-border"
       />
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        disabled={busy}
-        onClick={() => onDelete(field)}
-        title={t('deleteTitle')}
-        className="shrink-0 text-muted-foreground hover:text-red-400"
-      >
-        {busy ? (
-          <Loader2 className="size-4 animate-spin" />
-        ) : (
-          <Trash2 className="size-4" />
-        )}
-      </Button>
+      {confirmingDelete ? (
+        <div className="flex shrink-0 items-center gap-1">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            disabled={busy}
+            onClick={() => {
+              setConfirmingDelete(false);
+              onDelete(field);
+            }}
+            title={t('deleteTitle')}
+            className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
+          >
+            {busy ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Check className="size-4" />
+            )}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            disabled={busy}
+            onClick={() => setConfirmingDelete(false)}
+            className="text-muted-foreground"
+          >
+            <X className="size-4" />
+          </Button>
+        </div>
+      ) : (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          disabled={busy}
+          onClick={() => setConfirmingDelete(true)}
+          title={t('deleteTitle')}
+          className="shrink-0 text-muted-foreground hover:text-red-400"
+        >
+          {busy ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <Trash2 className="size-4" />
+          )}
+        </Button>
+      )}
     </li>
   );
 }

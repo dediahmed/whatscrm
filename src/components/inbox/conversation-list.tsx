@@ -72,6 +72,10 @@ export function ConversationList({
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
+    setFilter(initialFilter);
+  }, [initialFilter]);
+
+  useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => window.clearInterval(id);
   }, []);
@@ -406,8 +410,24 @@ export function ConversationList({
             <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
           </div>
         ) : filtered.length === 0 ? (
-          <div className="px-4 py-12 text-center">
+          <div className="space-y-3 px-4 py-12 text-center">
             <p className="text-sm text-muted-foreground">{t("noConversations")}</p>
+            {(filter !== "all" ||
+              search.trim().length > 0 ||
+              selectedTagIds.length > 0 ||
+              selectedCompany !== null) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFilter("all");
+                  setSearch("");
+                  clearContactFilters();
+                }}
+                className="rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                {t("clearAll")}
+              </button>
+            )}
           </div>
         ) : (
           <div className="flex flex-col">

@@ -22,9 +22,12 @@
  * /flows/[id]/runs) — those don't belong in the hook.
  */
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
+  Archive,
+  ArchiveRestore,
   ArrowLeft,
   CircleDot,
   History,
@@ -37,6 +40,16 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { GatedButton } from "@/components/ui/gated-button";
+import { useCan } from "@/hooks/use-can";
 import { cn } from "@/lib/utils";
 import {
   useFlowEditor,
@@ -46,6 +59,11 @@ import {
 export function EditorHeader() {
   const router = useRouter();
   const t = useTranslations("Flows.header");
+  const tList = useTranslations("Flows.list");
+  const tEditorState = useTranslations("Flows.editorState");
+  const tGate = useTranslations("GatedButton");
+  const canEdit = useCan("send-messages");
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const {
     flow,
     state,
@@ -53,6 +71,7 @@ export function EditorHeader() {
     dirty,
     saving,
     activating,
+    deleting,
     canActivate,
     save,
     setStatus,
@@ -78,10 +97,11 @@ export function EditorHeader() {
         <input
           value={state.name}
           onChange={(e) => setState((s) => ({ ...s, name: e.target.value }))}
+          disabled={!canEdit}
           placeholder={t("namePlaceholder")}
           spellCheck={false}
           aria-label={t("namePlaceholder")}
-          className="min-w-[120px] max-w-[340px] rounded-lg border border-transparent bg-transparent px-2 py-1 text-lg font-bold leading-tight tracking-tight text-foreground outline-none transition-colors hover:bg-muted focus:border-primary focus:bg-transparent focus:shadow-[0_0_0_3px_var(--primary-soft)]"
+          className="min-w-[120px] max-w-[340px] rounded-lg border border-transparent bg-transparent px-2 py-1 text-lg font-bold leading-tight tracking-tight text-foreground outline-none transition-colors hover:bg-muted focus:border-primary focus:bg-transparent focus:shadow-[0_0_0_3px_var(--primary-soft)] disabled:opacity-70"
         />
         <StatusChip status={state.status} />
         {dirty && (
@@ -108,55 +128,92 @@ export function EditorHeader() {
               {flow.execution_count}
             </span>
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => void deleteFlow()}
-            className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            {t("delete")}
-          </Button>
-          {state.status === "active" ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void setStatus("draft")}
-              disabled={activating}
-            >
-              {activating ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <PauseCircle className="h-3.5 w-3.5" />
+          {canEdit && (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setConfirmDelete(true)}
+                disabled={deleting}
+                className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {t("delete")}
+              </Button>
+              {state.status !== "archived" && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void setStatus("archived")}
+                  disabled={activating}
+                  className="text-muted-foreground hover:text-foreground"
+                >
+                  <Archive className="h-3.5 w-3.5" />
+                  {t("archive")}
+                </Button>
               )}
-              {t("pause")}
-            </Button>
-          ) : (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void setStatus("active")}
-              disabled={activating || !canActivate}
-              title={
-                !canActivate ? t("fixIssues") : undefined
-              }
-            >
-              {activating ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              {state.status === "archived" ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void setStatus("draft")}
+                  disabled={activating}
+                >
+                  {activating ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <ArchiveRestore className="h-3.5 w-3.5" />
+                  )}
+                  {t("unarchive")}
+                </Button>
+              ) : state.status === "active" ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void setStatus("draft")}
+                  disabled={activating}
+                >
+                  {activating ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <PauseCircle className="h-3.5 w-3.5" />
+                  )}
+                  {t("pause")}
+                </Button>
               ) : (
-                <PlayCircle className="h-3.5 w-3.5" />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void setStatus("active")}
+                  disabled={activating || !canActivate}
+                  title={
+                    !canActivate ? t("fixIssues") : undefined
+                  }
+                >
+                  {activating ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <PlayCircle className="h-3.5 w-3.5" />
+                  )}
+                  {t("activate")}
+                </Button>
               )}
-              {t("activate")}
-            </Button>
+              <GatedButton
+                canAct={canEdit}
+                gateReason={tGate("reasons.createFlows")}
+                onClick={() => void save()}
+                disabled={saving}
+                size="sm"
+              >
+                {saving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Save className="h-3.5 w-3.5" />
+                )}
+                {t("save")}
+              </GatedButton>
+            </>
           )}
-          <Button onClick={() => void save()} disabled={saving} size="sm">
-            {saving ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Save className="h-3.5 w-3.5" />
-            )}
-            {t("save")}
-          </Button>
         </div>
       </div>
 
@@ -166,10 +223,44 @@ export function EditorHeader() {
         onChange={(e) =>
           setState((s) => ({ ...s, description: e.target.value }))
         }
+        disabled={!canEdit}
         placeholder={t("descriptionPlaceholder")}
         aria-label={t("descriptionLabel")}
-        className="w-full max-w-[78ch] rounded-md border border-transparent bg-transparent px-2 py-1 text-[13px] text-muted-foreground outline-none transition-colors placeholder:text-muted-foreground/60 hover:bg-muted/50 focus:border-primary focus:bg-transparent focus:text-foreground"
+        className="w-full max-w-[78ch] rounded-md border border-transparent bg-transparent px-2 py-1 text-[13px] text-muted-foreground outline-none transition-colors placeholder:text-muted-foreground/60 hover:bg-muted/50 focus:border-primary focus:bg-transparent focus:text-foreground disabled:opacity-70"
       />
+
+      <Dialog
+        open={confirmDelete}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setConfirmDelete(false);
+        }}
+      >
+        <DialogContent className="bg-popover text-popover-foreground sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("delete")}</DialogTitle>
+            <DialogDescription className="text-muted-foreground">
+              {tEditorState("deleteConfirm", { name: state.name })}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setConfirmDelete(false)}
+              disabled={deleting}
+            >
+              {tList("cancel")}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => void deleteFlow()}
+              disabled={deleting}
+            >
+              {deleting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              {t("delete")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

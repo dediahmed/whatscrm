@@ -261,7 +261,7 @@ function KeywordsInput({
 // Trigger panel
 // ============================================================
 
-function TriggerPanel({
+export function TriggerPanel({
   state,
   setState,
   triggerIssues,
@@ -344,7 +344,7 @@ function TriggerPanel({
 // Entry-node picker
 // ============================================================
 
-function EntryPicker({
+export function EntryPicker({
   state,
   setState,
   t,
@@ -512,7 +512,7 @@ function NodeCard({
 // internal node_key for stable analytics, hidden by default).
 // ============================================================
 
-function NodeConfigWithAdvanced({
+export function NodeConfigWithAdvanced({
   node,
   allNodes,
   onUpdate,

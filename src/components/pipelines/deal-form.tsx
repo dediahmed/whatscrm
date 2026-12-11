@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { useCan } from "@/hooks/use-can";
 import { CURRENCIES } from "@/lib/currency";
 import { contactSearchFilter } from "@/lib/contacts/search-filter";
 import {
@@ -61,6 +62,7 @@ export function DealForm({
   const t = useTranslations("Pipelines.form");
   const supabase = createClient();
   const { accountId, defaultCurrency } = useAuth();
+  const canEdit = useCan("send-messages");
 
   const [title, setTitle] = useState("");
   const [value, setValue] = useState("");
@@ -183,6 +185,7 @@ export function DealForm({
   }, [open, contactId, supabase]);
 
   async function handleSave() {
+    if (!canEdit) return;
     if (!title.trim() || !contactId || !stageId) {
       toast.error(t("toastRequired"));
       return;
@@ -243,7 +246,7 @@ export function DealForm({
   }
 
   async function handleStatusChange(status: DealStatus) {
-    if (!deal) return;
+    if (!canEdit || !deal) return;
     setStatusAction(status);
     const { error } = await supabase
       .from("deals")
@@ -262,7 +265,7 @@ export function DealForm({
   }
 
   async function handleDelete() {
-    if (!deal) return;
+    if (!canEdit || !deal) return;
     setDeleting(true);
     const { error } = await supabase.from("deals").delete().eq("id", deal.id);
     setDeleting(false);
@@ -295,6 +298,7 @@ export function DealForm({
               <Input
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
+                disabled={!canEdit}
                 placeholder={t("titlePlaceholder")}
                 className="border-border bg-muted text-foreground"
               />
@@ -305,18 +309,20 @@ export function DealForm({
               <Input
                 value={contactSearch}
                 onChange={(e) => setContactSearch(e.target.value)}
+                disabled={!canEdit}
                 placeholder={t("searchContacts")}
                 className="border-border bg-muted text-foreground"
               />
               <select
                 value={contactId}
+                disabled={!canEdit}
                 onChange={(e) => {
                   setContactId(e.target.value);
                   setPickedContact(
                     contactOptions.find((c) => c.id === e.target.value) ?? null,
                   );
                 }}
-                className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <option value="">{t("selectContact")}</option>
                 {contactOptions.map((c) => (
@@ -328,7 +334,7 @@ export function DealForm({
 
               {linkedConversation && (
                 <Link
-                  href="/inbox"
+                  href={`/inbox?c=${linkedConversation.id}`}
                   className="mt-1 inline-flex items-center gap-1.5 self-start rounded-md bg-primary/10 px-2 py-1 text-xs text-primary hover:bg-primary/20"
                 >
                   <MessageSquare className="h-3 w-3" />
@@ -345,6 +351,7 @@ export function DealForm({
                   <Input
                     type="number"
                     value={value}
+                    disabled={!canEdit}
                     onChange={(e) => setValue(e.target.value)}
                     placeholder="0"
                     className="border-border bg-muted pl-7 text-foreground"
@@ -355,8 +362,9 @@ export function DealForm({
                 <Label className="text-muted-foreground">{t("currency")}</Label>
                 <select
                   value={currency}
+                  disabled={!canEdit}
                   onChange={(e) => setCurrency(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary"
+                  className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {CURRENCIES.map((c) => (
                     <option key={c.code} value={c.code}>
@@ -372,6 +380,7 @@ export function DealForm({
               <Input
                 type="date"
                 value={expectedCloseDate}
+                disabled={!canEdit}
                 onChange={(e) => setExpectedCloseDate(e.target.value)}
                 className="border-border bg-muted text-foreground"
               />
@@ -381,8 +390,9 @@ export function DealForm({
               <Label className="text-muted-foreground">{t("stage")}</Label>
               <select
                 value={stageId}
+                disabled={!canEdit}
                 onChange={(e) => setStageId(e.target.value)}
-                className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary"
+                className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {stages.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -396,8 +406,9 @@ export function DealForm({
               <Label className="text-muted-foreground">{t("assignedTo")}</Label>
               <select
                 value={assignedTo}
+                disabled={!canEdit}
                 onChange={(e) => setAssignedTo(e.target.value)}
-                className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary"
+                className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <option value="">{t("unassigned")}</option>
                 {profiles.map((p) => (
@@ -412,13 +423,14 @@ export function DealForm({
               <Label className="text-muted-foreground">{t("notes")}</Label>
               <Textarea
                 value={notes}
+                disabled={!canEdit}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder={t("notesPlaceholder")}
                 className="min-h-[100px] border-border bg-muted text-foreground"
               />
             </div>
 
-            {deal && (
+            {deal && canEdit && (
               <div className="space-y-2 rounded-lg border border-border bg-muted/50 p-3">
                 <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   {t("status")}
@@ -479,17 +491,19 @@ export function DealForm({
               >
                 {t("cancel")}
               </Button>
-              <Button
-                onClick={handleSave}
-                disabled={saving || !title.trim() || !contactId || !stageId}
-                className="flex-1 bg-primary text-primary-foreground hover:bg-primary/90"
-              >
-                {saving ? t("saving") : deal ? t("saveChanges") : t("createDeal")}
-              </Button>
+              {canEdit && (
+                <Button
+                  onClick={handleSave}
+                  disabled={saving || !title.trim() || !contactId || !stageId}
+                  className="flex-1 bg-primary text-primary-foreground hover:bg-primary/90"
+                >
+                  {saving ? t("saving") : deal ? t("saveChanges") : t("createDeal")}
+                </Button>
+              )}
             </div>
 
-            {deal &&
-              (confirmDelete ? (
+            {deal && canEdit && (
+              confirmDelete ? (
                 <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs">
                   <span className="text-red-300">{t("deletePrompt")}</span>
                   <div className="flex gap-1">

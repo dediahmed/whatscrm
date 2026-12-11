@@ -51,7 +51,7 @@ import {
 } from "@/lib/flows/validate";
 import { useTranslations } from "next-intl";
 import { getT } from "@/lib/i18n/translate";
-import { unlinkNodeReferences } from "@/lib/flows/edges";
+import { renameNodeReferences, unlinkNodeReferences } from "@/lib/flows/edges";
 import type { FlowNodeRow, FlowRow } from "@/lib/flows/types";
 import { NODE_META, slugify, type BuilderNode, type NodeType } from "./shared";
 
@@ -89,6 +89,7 @@ export interface FlowEditorContextValue {
   dirty: boolean;
   saving: boolean;
   activating: boolean;
+  deleting: boolean;
   issues: ValidationIssue[];
   canActivate: boolean;
 
@@ -283,6 +284,7 @@ export function FlowEditorProvider({
     latestNodesRef.current = state.nodes;
   }, [state.nodes]);
   const [activating, setActivating] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   // dirty flips on user edits; status-only updates (after the activate
   // API succeeds) use setStateRaw so they don't falsely re-flag the
   // form as dirty.
@@ -429,8 +431,8 @@ export function FlowEditorProvider({
 
   // ---- Delete ----
   const deleteFlow = useCallback(async () => {
-    const yes = window.confirm(t("deleteConfirm", { name: state.name }));
-    if (!yes) return;
+    if (deleting) return;
+    setDeleting(true);
     try {
       const res = await fetch(`/api/flows/${initialFlow.id}`, {
         method: "DELETE",
@@ -440,18 +442,32 @@ export function FlowEditorProvider({
     } catch (err) {
       const msg = err instanceof Error ? err.message : t("deleteFailed");
       toast.error(msg);
+      setDeleting(false);
     }
-  }, [initialFlow.id, router, state.name, t]);
+  }, [deleting, initialFlow.id, router, t]);
 
   // ---- Node mutations ----
   const updateNode = useCallback(
     (key: string, patch: Partial<BuilderNode>) => {
-      setState((s) => ({
-        ...s,
-        nodes: s.nodes.map((n) =>
+      setState((s) => {
+        const nextKey = patch.node_key;
+        const renaming = typeof nextKey === "string" && nextKey !== key;
+        if (renaming && s.nodes.some((n) => n.node_key === nextKey)) {
+          // Don't collide with another node's existing node_key.
+          return s;
+        }
+        const updatedNodes = s.nodes.map((n) =>
           n.node_key === key ? { ...n, ...patch } : n,
-        ),
-      }));
+        );
+        return {
+          ...s,
+          nodes: renaming
+            ? renameNodeReferences(updatedNodes, key, nextKey)
+            : updatedNodes,
+          entry_node_id:
+            renaming && s.entry_node_id === key ? nextKey : s.entry_node_id,
+        };
+      });
     },
     [setState],
   );
@@ -533,6 +549,7 @@ export function FlowEditorProvider({
       dirty,
       saving,
       activating,
+      deleting,
       issues,
       canActivate,
       addNode,
@@ -554,6 +571,7 @@ export function FlowEditorProvider({
       dirty,
       saving,
       activating,
+      deleting,
       issues,
       canActivate,
       addNode,

@@ -19,12 +19,13 @@ import { DealCard } from "./deal-card";
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
-import { formatCurrency } from "@/lib/currency";
+import { formatCurrencyTotals } from "@/lib/currency";
 import { useTranslations } from "next-intl";
 
 interface PipelineBoardProps {
   stages: PipelineStage[];
   deals: Deal[];
+  canEdit?: boolean;
   onDealMoved: (dealId: string, newStageId: string) => void;
   onAddDeal: (stageId: string) => void;
   onEditDeal: (deal: Deal) => void;
@@ -33,6 +34,7 @@ interface PipelineBoardProps {
 export function PipelineBoard({
   stages,
   deals,
+  canEdit = true,
   onDealMoved,
   onAddDeal,
   onEditDeal,
@@ -73,6 +75,7 @@ export function PipelineBoard({
 
   function handleDragEnd(event: DragEndEvent) {
     setActiveDealId(null);
+    if (!canEdit) return;
     const { active, over } = event;
     if (!over) return;
     const dealId = String(active.id);
@@ -106,17 +109,14 @@ export function PipelineBoard({
       <div className="pipeline-scroll flex snap-x snap-mandatory gap-3 overflow-x-auto pb-4 lg:snap-none">
         {sortedStages.map((stage) => {
           const stageDeals = dealsByStage.get(stage.id) ?? [];
-          const totalValue = stageDeals.reduce(
-            (s, d) => s + Number(d.value || 0),
-            0,
-          );
+          const totalText = formatCurrencyTotals(stageDeals, defaultCurrency);
           return (
             <StageColumn
               key={stage.id}
               stage={stage}
               deals={stageDeals}
-              totalValue={totalValue}
-              currency={defaultCurrency}
+              totalText={totalText}
+              canEdit={canEdit}
               onAddDeal={onAddDeal}
               onEditDeal={onEditDeal}
             />
@@ -189,15 +189,15 @@ export function PipelineBoard({
 function StageColumn({
   stage,
   deals,
-  totalValue,
-  currency,
+  totalText,
+  canEdit,
   onAddDeal,
   onEditDeal,
 }: {
   stage: PipelineStage;
   deals: Deal[];
-  totalValue: number;
-  currency: string;
+  totalText: string;
+  canEdit: boolean;
   onAddDeal: (stageId: string) => void;
   onEditDeal: (deal: Deal) => void;
 }) {
@@ -226,7 +226,7 @@ function StageColumn({
         </span>
       </div>
       <p className="text-xs text-muted-foreground">
-        {formatCurrency(totalValue, currency)}
+        {totalText}
       </p>
 
       <div
@@ -247,21 +247,24 @@ function StageColumn({
               key={deal.id}
               deal={deal}
               stage={stage}
+              canEdit={canEdit}
               onEdit={onEditDeal}
             />
           ))
         )}
       </div>
 
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={() => onAddDeal(stage.id)}
-        className="mt-3 w-full justify-start border border-dashed border-border bg-transparent text-muted-foreground hover:border-border hover:bg-muted hover:text-foreground"
-      >
-        <Plus className="mr-1 h-3 w-3" />
-        {t("addDeal")}
-      </Button>
+      {canEdit && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => onAddDeal(stage.id)}
+          className="mt-3 w-full justify-start border border-dashed border-border bg-transparent text-muted-foreground hover:border-border hover:bg-muted hover:text-foreground"
+        >
+          <Plus className="mr-1 h-3 w-3" />
+          {t("addDeal")}
+        </Button>
+      )}
     </div>
   );
 }
@@ -269,14 +272,17 @@ function StageColumn({
 function DraggableDealCard({
   deal,
   stage,
+  canEdit,
   onEdit,
 }: {
   deal: Deal;
   stage: PipelineStage;
+  canEdit: boolean;
   onEdit: (deal: Deal) => void;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: deal.id,
+    disabled: !canEdit,
   });
 
   return (

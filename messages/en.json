@@ -51,6 +51,8 @@
     "pipelines": "Pipelines",
     "broadcasts": "Broadcasts",
     "automations": "Automations",
+    "flows": "Flows",
+    "aiAgents": "AI Agents",
     "settings": "Settings",
     "openMenu": "Open menu",
     "openAccountMenu": "Open account menu",
@@ -1061,7 +1063,8 @@
         "fieldMap": {
           "name": "Name",
           "phone": "Phone",
-          "email": "Email"
+          "email": "Email",
+          "company": "Company"
         },
         "sampleName": "John Doe",
         "sampleCompany": "Acme Corp"
@@ -1600,6 +1603,8 @@
       "delete": "Delete",
       "pause": "Pause",
       "activate": "Activate",
+      "archive": "Archive",
+      "unarchive": "Restore to draft",
       "fixIssues": "Fix the issues below before activating",
       "save": "Save",
       "descriptionPlaceholder": "Add a short description (internal — customers don't see this)",
@@ -2114,6 +2119,8 @@
       "neverUsed": "never used",
       "expires": "expires {date}",
       "revoke": "Revoke",
+      "revokeConfirmTitle": "Revoke \"{name}\"?",
+      "revokeConfirmDesc": "Any integration using this API key will stop working immediately.",
       "revokeSuccess": "Revoked \"{name}\"",
       "revokeFailed": "Failed to revoke key",
       "loadFailed": "Failed to load API keys",
@@ -2246,6 +2253,8 @@
       "created": "Quick reply created.",
       "deleteConfirm": "Delete this quick reply?",
       "deleteError": "Couldn't delete the quick reply.",
+      "loadError": "Couldn't load quick replies.",
+      "delete": "Delete",
       "title": "Quick replies",
       "description": "Reusable snippets — plain text or a saved interactive message — that agents can insert from the inbox composer.",
       "new": "New quick reply",

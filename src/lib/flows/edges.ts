@@ -317,28 +317,37 @@ export function applyEdgeConnection(
 }
 
 /**
- * Walk every node and clear any `next_node_key` / `true_next` /
+ * Walk every node and rewrite or clear any `next_node_key` / `true_next` /
  * `false_next` / `button.next_node_key` / `row.next_node_key`
- * reference to `deletedKey`. Cleared refs become the empty string —
- * the same "no target picked" sentinel the builder forms use.
+ * reference matching `matchKey`.
  *
  * Returns a new array; original nodes are left untouched. Nodes
  * without any matching reference pass through by identity to avoid
  * needless re-renders downstream.
  */
-export function unlinkNodeReferences(
+export function renameNodeReferences(
   nodes: BuilderNode[],
-  deletedKey: string,
+  oldKey: string,
+  newKey: string,
 ): BuilderNode[] {
+  if (oldKey === newKey) return nodes;
   return nodes.map((n) => {
-    const patched = patchedConfigWithoutKey(n, deletedKey);
+    const patched = patchedConfigWithTarget(n, oldKey, newKey);
     return patched ? { ...n, config: patched } : n;
   });
 }
 
-function patchedConfigWithoutKey(
-  node: BuilderNode,
+export function unlinkNodeReferences(
+  nodes: BuilderNode[],
   deletedKey: string,
+): BuilderNode[] {
+  return renameNodeReferences(nodes, deletedKey, "");
+}
+
+function patchedConfigWithTarget(
+  node: BuilderNode,
+  matchKey: string,
+  replacementKey: string,
 ): Record<string, unknown> | null {
   const cfg = node.config;
   switch (node.node_type) {
@@ -348,19 +357,19 @@ function patchedConfigWithoutKey(
     case "collect_input":
     case "set_tag": {
       const next = (cfg as { next_node_key?: string }).next_node_key;
-      if (next !== deletedKey) return null;
-      return { ...cfg, next_node_key: "" };
+      if (next !== matchKey) return null;
+      return { ...cfg, next_node_key: replacementKey };
     }
 
     case "condition": {
       const c = cfg as { true_next?: string; false_next?: string };
-      const trueMatch = c.true_next === deletedKey;
-      const falseMatch = c.false_next === deletedKey;
+      const trueMatch = c.true_next === matchKey;
+      const falseMatch = c.false_next === matchKey;
       if (!trueMatch && !falseMatch) return null;
       return {
         ...cfg,
-        ...(trueMatch ? { true_next: "" } : {}),
-        ...(falseMatch ? { false_next: "" } : {}),
+        ...(trueMatch ? { true_next: replacementKey } : {}),
+        ...(falseMatch ? { false_next: replacementKey } : {}),
       };
     }
 
@@ -370,11 +379,13 @@ function patchedConfigWithoutKey(
             buttons: Array<Record<string, unknown>>;
           }).buttons
         : [];
-      if (!buttons.some((b) => b.next_node_key === deletedKey)) return null;
+      if (!buttons.some((b) => b.next_node_key === matchKey)) return null;
       return {
         ...cfg,
         buttons: buttons.map((b) =>
-          b.next_node_key === deletedKey ? { ...b, next_node_key: "" } : b,
+          b.next_node_key === matchKey
+            ? { ...b, next_node_key: replacementKey }
+            : b,
         ),
       };
     }
@@ -393,9 +404,9 @@ function patchedConfigWithoutKey(
         return {
           ...s,
           rows: rows.map((r) => {
-            if (r.next_node_key === deletedKey) {
+            if (r.next_node_key === matchKey) {
               dirty = true;
-              return { ...r, next_node_key: "" };
+              return { ...r, next_node_key: replacementKey };
             }
             return r;
           }),

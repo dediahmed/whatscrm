@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Loader2, MessageSquare, Zap } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 
+import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -31,19 +33,29 @@ export function QuickReplyPicker({
 }: QuickReplyPickerProps) {
   const t = useTranslations("Inbox.composer");
   const [items, setItems] = useState<QuickReply[]>([]);
+  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setSearch("");
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     void (async () => {
       try {
         const res = await fetch("/api/quick-replies", { cache: "no-store" });
         const data = await res.json().catch(() => ({}));
-        if (!cancelled && res.ok) {
+        if (!cancelled) {
+          if (!res.ok) {
+            toast.error(data.error ?? t("quickReplySaveError"));
+            return;
+          }
           setItems((data.quick_replies as QuickReply[]) ?? []);
         }
+      } catch {
+        if (!cancelled) toast.error(t("quickReplySaveError"));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -51,7 +63,17 @@ export function QuickReplyPicker({
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [open, t]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter(
+      (qr) =>
+        qr.title.toLowerCase().includes(q) ||
+        (qr.content_text ?? "").toLowerCase().includes(q),
+    );
+  }, [items, search]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -59,18 +81,26 @@ export function QuickReplyPicker({
         <DialogHeader>
           <DialogTitle>{t("quickReplies")}</DialogTitle>
         </DialogHeader>
+        {!loading && items.length > 0 && (
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t("quickReplies")}
+            className="h-8 bg-muted text-sm text-foreground"
+          />
+        )}
         <div className="max-h-[60vh] overflow-y-auto">
           {loading ? (
             <div className="flex justify-center py-8">
               <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
             </div>
-          ) : items.length === 0 ? (
+          ) : filtered.length === 0 ? (
             <p className="py-8 text-center text-sm text-muted-foreground">
               {t("quickRepliesEmpty")}
             </p>
           ) : (
             <ul className="flex flex-col gap-1">
-              {items.map((qr) => (
+              {filtered.map((qr) => (
                 <li key={qr.id}>
                   <button
                     type="button"

@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
+import { useCan } from '@/hooks/use-can';
 import { toast } from 'sonner';
 import { MessageTemplate } from '@/types';
 import { Step1ChooseTemplate } from '@/components/broadcasts/step1-choose-template';
@@ -25,7 +26,20 @@ export default function NewBroadcastPage() {
   const router = useRouter();
   const t = useTranslations('Broadcasts.new');
   const { accountId } = useAuth();
+  const canSend = useCan('send-messages');
   const { createAndSendBroadcast, isProcessing, progress } = useBroadcastSending();
+
+  // Sending runs client-side in batches; warn before tab close/reload so
+  // remaining recipients aren't stranded in 'pending'.
+  useEffect(() => {
+    if (!isProcessing) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [isProcessing]);
 
   const [currentStep, setCurrentStep] = useState(0);
   const [template, setTemplate] = useState<MessageTemplate | null>(null);
@@ -47,7 +61,7 @@ export default function NewBroadcastPage() {
   const [name, setName] = useState('');
 
   async function handleSend() {
-    if (!template) return;
+    if (!canSend || !template) return;
 
     try {
       const { broadcastId, interruption } = await createAndSendBroadcast({
@@ -85,6 +99,7 @@ export default function NewBroadcastPage() {
    * A full resume-draft UX is a future polish.
    */
   async function handleSaveDraft() {
+    if (!canSend) return;
     if (!template || !name.trim()) {
       toast.error(t('toastGiveName'));
       return;
@@ -228,6 +243,7 @@ export default function NewBroadcastPage() {
               onBack={() => setCurrentStep(2)}
               isProcessing={isProcessing}
               progress={progress}
+              canSend={canSend}
             />
           )}
         </div>

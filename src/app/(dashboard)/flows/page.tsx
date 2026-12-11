@@ -92,6 +92,8 @@ export default function FlowsPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [creating, setCreating] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [pendingDeleteFlow, setPendingDeleteFlow] = useState<FlowRow | null>(null);
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
 
   useEffect(() => {
@@ -178,17 +180,21 @@ export default function FlowsPage() {
     }
   }
 
-  async function handleDelete(flow: FlowRow) {
-    const yes = window.confirm(t("deleteConfirm", { name: flow.name }));
-    if (!yes) return;
+  async function confirmDeleteFlow() {
+    const flow = pendingDeleteFlow;
+    if (!flow || !canCreate || deletingId) return;
+    setDeletingId(flow.id);
     try {
       const res = await fetch(`/api/flows/${flow.id}`, { method: "DELETE" });
       if (!res.ok) throw new Error(`Delete failed: ${res.status}`);
       setFlows((prev) => prev.filter((f) => f.id !== flow.id));
       toast.success(t("deleteSuccess"));
+      setPendingDeleteFlow(null);
     } catch (err) {
       console.error(err);
       toast.error(t("deleteError"));
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -236,8 +242,10 @@ export default function FlowsPage() {
             <FlowCard
               key={flow.id}
               flow={flow}
+              canManage={canCreate}
+              deleting={deletingId === flow.id}
               onEdit={() => router.push(`/flows/${flow.id}`)}
-              onDelete={() => handleDelete(flow)}
+              onDelete={() => setPendingDeleteFlow(flow)}
               t={t}
             />
           ))}
@@ -320,6 +328,43 @@ export default function FlowsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <Dialog
+        open={pendingDeleteFlow !== null}
+        onOpenChange={(open) => {
+          if (!open && !deletingId) setPendingDeleteFlow(null);
+        }}
+      >
+        <DialogContent className="bg-popover text-popover-foreground sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("delete")}</DialogTitle>
+            <DialogDescription className="text-muted-foreground">
+              {pendingDeleteFlow
+                ? t("deleteConfirm", { name: pendingDeleteFlow.name })
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setPendingDeleteFlow(null)}
+              disabled={deletingId !== null}
+            >
+              {t("cancel")}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={confirmDeleteFlow}
+              disabled={deletingId !== null}
+            >
+              {deletingId !== null && (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              )}
+              {t("delete")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -360,11 +405,15 @@ function EmptyState({
 
 function FlowCard({
   flow,
+  canManage,
+  deleting,
   onEdit,
   onDelete,
   t,
 }: {
   flow: FlowRow;
+  canManage: boolean;
+  deleting: boolean;
   onEdit: () => void;
   onDelete: () => void;
   t: ReturnType<typeof useTranslations>;
@@ -413,15 +462,22 @@ function FlowCard({
           <Pencil className="h-3.5 w-3.5" />
           {t("edit")}
         </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={onDelete}
-          className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-          {t("delete")}
-        </Button>
+        {canManage && (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={deleting}
+            onClick={onDelete}
+            className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
+          >
+            {deleting ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Trash2 className="h-3.5 w-3.5" />
+            )}
+            {t("delete")}
+          </Button>
+        )}
       </div>
     </div>
   );

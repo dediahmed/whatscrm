@@ -11,11 +11,14 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SettingsPanelHead } from "./settings-panel-head";
+import { RequireRole } from "@/components/auth/require-role";
+import { useCan } from "@/hooks/use-can";
 import {
   InteractiveBuilder,
   blankButtonsPayload,
@@ -45,9 +48,12 @@ function emptyDraft(): DraftState {
 
 export function QuickRepliesManager() {
   const t = useTranslations("Settings.quickReplies");
+  const canManage = useCan("send-messages");
   const [items, setItems] = useState<QuickReply[]>([]);
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState<DraftState | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<QuickReply | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -55,11 +61,17 @@ export function QuickRepliesManager() {
     try {
       const res = await fetch("/api/quick-replies", { cache: "no-store" });
       const data = await res.json().catch(() => ({}));
-      if (res.ok) setItems((data.quick_replies as QuickReply[]) ?? []);
+      if (!res.ok) {
+        toast.error(data.error ?? t("loadError"));
+        return;
+      }
+      setItems((data.quick_replies as QuickReply[]) ?? []);
+    } catch {
+      toast.error(t("loadError"));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void load();
@@ -77,7 +89,7 @@ export function QuickRepliesManager() {
     });
 
   const save = useCallback(async () => {
-    if (!draft) return;
+    if (!canManage || !draft) return;
     if (!draft.title.trim()) {
       toast.error(t("nameRequired"));
       return;
@@ -110,19 +122,28 @@ export function QuickRepliesManager() {
     } finally {
       setSaving(false);
     }
-  }, [draft, load, t]);
+  }, [canManage, draft, load, t]);
 
   const remove = useCallback(
     async (id: string) => {
-      if (!window.confirm(t("deleteConfirm"))) return;
-      const res = await fetch(`/api/quick-replies/${id}`, { method: "DELETE" });
-      if (!res.ok) {
+      if (!canManage || deletingId) return;
+      setDeletingId(id);
+      try {
+        const res = await fetch(`/api/quick-replies/${id}`, { method: "DELETE" });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          toast.error(data.error ?? t("deleteError"));
+          return;
+        }
+        setDeleteTarget(null);
+        await load();
+      } catch {
         toast.error(t("deleteError"));
-        return;
+      } finally {
+        setDeletingId(null);
       }
-      await load();
     },
-    [load, t],
+    [canManage, deletingId, load, t],
   );
 
   return (
@@ -131,10 +152,12 @@ export function QuickRepliesManager() {
         title={t("title")}
         description={t("description")}
         action={
-          <Button onClick={openCreate}>
-            <Plus className="mr-1 h-4 w-4" />
-            {t("new")}
-          </Button>
+          <RequireRole min="agent">
+            <Button onClick={openCreate}>
+              <Plus className="mr-1 h-4 w-4" />
+              {t("new")}
+            </Button>
+          </RequireRole>
         }
       />
 
@@ -166,19 +189,26 @@ export function QuickRepliesManager() {
                     : qr.content_text}
                 </p>
               </div>
-              <div className="flex shrink-0 gap-1">
-                <Button variant="ghost" size="icon-sm" onClick={() => openEdit(qr)}>
-                  <Pencil className="h-4 w-4" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => remove(qr.id)}
-                  className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </div>
+              <RequireRole min="agent">
+                <div className="flex shrink-0 gap-1">
+                  <Button variant="ghost" size="icon-sm" onClick={() => openEdit(qr)}>
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    disabled={deletingId === qr.id}
+                    onClick={() => setDeleteTarget(qr)}
+                    className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
+                  >
+                    {deletingId === qr.id ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-4 w-4" />
+                    )}
+                  </Button>
+                </div>
+              </RequireRole>
             </li>
           ))}
         </ul>
@@ -234,6 +264,41 @@ export function QuickRepliesManager() {
             <Button onClick={save} disabled={saving}>
               {saving && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
               {t("save")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!deleteTarget}
+        onOpenChange={(open) => {
+          if (!open && !deletingId) setDeleteTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t("deleteConfirm")}</DialogTitle>
+            {deleteTarget && (
+              <DialogDescription>{deleteTarget.title}</DialogDescription>
+            )}
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setDeleteTarget(null)}
+              disabled={!!deletingId}
+            >
+              {t("cancel")}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => deleteTarget && remove(deleteTarget.id)}
+              disabled={!!deletingId}
+            >
+              {deletingId ? (
+                <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+              ) : null}
+              {t("delete")}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -244,7 +244,7 @@ export function WhatsAppConfig() {
   }, [authLoading, profileLoading, user?.id, accountId, fetchConfig]);
 
   async function handleToggleMirrorMedia(next: boolean) {
-    if (!config || !accountId || savingMirror) return;
+    if (!canEditSettings || !config || !accountId || savingMirror) return;
     // Optimistic — the switch should feel instant; a failure rolls it
     // back rather than leaving the UI ahead of the row.
     const previous = mirrorMedia;
@@ -267,6 +267,7 @@ export function WhatsAppConfig() {
   }
 
   async function handleSave() {
+    if (!canEditSettings) return;
     if (!phoneNumberId.trim()) {
       toast.error(t('phoneNumberIdRequired'));
       return;
@@ -423,6 +424,7 @@ export function WhatsAppConfig() {
   }
 
   async function handleVerifyRegistration() {
+    if (!canEditSettings) return;
     setVerifyingRegistration(true);
     setRegistrationProbe(null);
     try {
@@ -449,6 +451,7 @@ export function WhatsAppConfig() {
   }
 
   async function handleReset() {
+    if (!canEditSettings) return;
     if (!confirm(t('resetConfirm'))) {
       return;
     }
@@ -485,9 +488,13 @@ export function WhatsAppConfig() {
     }
   }
 
-  function handleCopyWebhookUrl() {
-    navigator.clipboard.writeText(webhookUrl);
-    toast.success(t('webhookCopied'));
+  async function handleCopyWebhookUrl() {
+    try {
+      await navigator.clipboard.writeText(webhookUrl);
+      toast.success(t('webhookCopied'));
+    } catch {
+      toast.error(t('copyFailed', { defaultValue: 'Failed to copy' }));
+    }
   }
 
   if (loading) {
@@ -560,24 +567,26 @@ export function WhatsAppConfig() {
                 <AlertDescription className="text-amber-100/80 text-sm">
                   {statusMessage}
                 </AlertDescription>
-                <Button
-                  onClick={handleReset}
-                  disabled={resetting}
-                  size="sm"
-                  className="mt-3 bg-amber-600 hover:bg-amber-700 text-white"
-                >
-                  {resetting ? (
-                    <>
-                      <Loader2 className="size-4 animate-spin" />
-                      {t('resetting')}
-                    </>
-                  ) : (
-                    <>
-                      <RotateCcw className="size-4" />
-                      {t('resetConfig')}
-                    </>
-                  )}
-                </Button>
+                {canEditSettings && (
+                  <Button
+                    onClick={handleReset}
+                    disabled={resetting}
+                    size="sm"
+                    className="mt-3 bg-amber-600 hover:bg-amber-700 text-white"
+                  >
+                    {resetting ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" />
+                        {t('resetting')}
+                      </>
+                    ) : (
+                      <>
+                        <RotateCcw className="size-4" />
+                        {t('resetConfig')}
+                      </>
+                    )}
+                  </Button>
+                )}
               </div>
             </div>
           </Alert>
@@ -666,20 +675,22 @@ export function WhatsAppConfig() {
                     : t('notRegistered')}
                 </AlertTitle>
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleVerifyRegistration}
-                disabled={verifyingRegistration}
-                className="border-border bg-transparent text-foreground hover:bg-muted h-7"
-              >
-                {verifyingRegistration ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <Zap className="size-3.5" />
-                )}
-                {t('verifyWithMeta')}
-              </Button>
+              {canEditSettings && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleVerifyRegistration}
+                  disabled={verifyingRegistration}
+                  className="border-border bg-transparent text-foreground hover:bg-muted h-7"
+                >
+                  {verifyingRegistration ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <Zap className="size-3.5" />
+                  )}
+                  {t('verifyWithMeta')}
+                </Button>
+              )}
             </div>
             <AlertDescription className="text-muted-foreground mt-2 text-xs leading-relaxed">
               {isRegistered ? (
@@ -754,6 +765,7 @@ export function WhatsAppConfig() {
                 placeholder={t('phoneNumberIdPlaceholder')}
                 value={phoneNumberId}
                 onChange={(e) => setPhoneNumberId(e.target.value)}
+                disabled={!canEditSettings || profileLoading}
                 className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
               />
             </div>
@@ -764,6 +776,7 @@ export function WhatsAppConfig() {
                 placeholder={t('wabaIdPlaceholder')}
                 value={wabaId}
                 onChange={(e) => setWabaId(e.target.value)}
+                disabled={!canEditSettings || profileLoading}
                 className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
               />
             </div>
@@ -785,12 +798,14 @@ export function WhatsAppConfig() {
                       setTokenEdited(true);
                     }
                   }}
+                  disabled={!canEditSettings || profileLoading}
                   className="bg-muted border-border text-foreground placeholder:text-muted-foreground pr-10"
                 />
                 <button
                   type="button"
                   onClick={() => setShowToken(!showToken)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                  disabled={!canEditSettings || profileLoading}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors disabled:opacity-40"
                 >
                   {showToken ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
@@ -817,6 +832,7 @@ export function WhatsAppConfig() {
                     setVerifyEdited(true);
                   }
                 }}
+                disabled={!canEditSettings || profileLoading}
                 className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
               />
               <p className="text-xs text-muted-foreground">
@@ -840,6 +856,7 @@ export function WhatsAppConfig() {
                 onChange={(e) =>
                   setPin(e.target.value.replace(/\D/g, '').slice(0, 6))
                 }
+                disabled={!canEditSettings || profileLoading}
                 className="bg-muted border-border text-foreground placeholder:text-muted-foreground tracking-widest"
               />
               <p className="text-xs text-muted-foreground leading-relaxed">
@@ -918,20 +935,22 @@ export function WhatsAppConfig() {
 
         {/* Action Buttons */}
         <div className="flex flex-wrap gap-3">
-          <Button
-            onClick={handleSave}
-            disabled={saving}
-            className="bg-primary hover:bg-primary/90 text-primary-foreground"
-          >
-            {saving ? (
-              <>
-                <Loader2 className="size-4 animate-spin" />
-                {t('saving')}
-              </>
-            ) : (
-              t('saveConfig')
-            )}
-          </Button>
+          {canEditSettings && (
+            <Button
+              onClick={handleSave}
+              disabled={saving}
+              className="bg-primary hover:bg-primary/90 text-primary-foreground"
+            >
+              {saving ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  {t('saving')}
+                </>
+              ) : (
+                t('saveConfig')
+              )}
+            </Button>
+          )}
           <Button
             variant="outline"
             onClick={handleTestConnection}
@@ -950,7 +969,7 @@ export function WhatsAppConfig() {
               </>
             )}
           </Button>
-          {config && (
+          {canEditSettings && config && (
             <Button
               variant="outline"
               onClick={handleReset}

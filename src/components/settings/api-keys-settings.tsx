@@ -76,6 +76,7 @@ export function ApiKeysSettings() {
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
+  const [revokeTarget, setRevokeTarget] = useState<ApiKey | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -118,6 +119,7 @@ export function ApiKeysSettings() {
           k.id === key.id ? { ...k, revoked_at: new Date().toISOString() } : k
         )
       );
+      setRevokeTarget(null);
     } catch (err) {
       console.error('[ApiKeysSettings] revoke error:', err);
       toast.error(t('networkError'));
@@ -246,7 +248,7 @@ export function ApiKeysSettings() {
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => handleRevoke(k)}
+                          onClick={() => setRevokeTarget(k)}
                           disabled={revoking === k.id}
                           className="self-start border-red-500/40 bg-red-500/10 text-red-300 hover:border-red-500/60 hover:bg-red-500/20 hover:text-red-200 sm:self-auto"
                         >
@@ -272,6 +274,48 @@ export function ApiKeysSettings() {
         onOpenChange={setCreateOpen}
         onCreated={load}
       />
+
+      <Dialog
+        open={revokeTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !revoking) setRevokeTarget(null);
+        }}
+      >
+        <DialogContent className="border-border bg-popover sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-popover-foreground">
+              {revokeTarget
+                ? t('revokeConfirmTitle', { name: revokeTarget.name })
+                : null}
+            </DialogTitle>
+            <DialogDescription className="text-muted-foreground">
+              {t('revokeConfirmDesc')}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setRevokeTarget(null)}
+              disabled={!!revoking}
+              className="border-border text-muted-foreground hover:bg-muted"
+            >
+              {t('cancel')}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => revokeTarget && handleRevoke(revokeTarget)}
+              disabled={!!revoking}
+            >
+              {revoking ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Trash2 className="size-4" />
+              )}
+              {t('revoke')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

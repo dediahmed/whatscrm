@@ -33,6 +33,8 @@ import {
   Download,
   ChevronDown,
   Trash2,
+  ChevronLeft,
+  ChevronRight,
   PlayCircle,
   RotateCcw,
 } from 'lucide-react';
@@ -43,6 +45,8 @@ import {
 } from '@/lib/broadcast-status';
 import { isBroadcastDeliveryInFlight } from '@/lib/whatsapp/broadcast-delivery-lease';
 import { useTranslations } from 'next-intl';
+import { useCan } from '@/hooks/use-can';
+import { GatedButton } from '@/components/ui/gated-button';
 
 interface StatCardProps {
   label: string;
@@ -126,6 +130,8 @@ const RECIPIENT_STATUSES: readonly RecipientStatus[] = [
   'failed',
 ];
 
+const RECIPIENTS_PAGE_SIZE = 50;
+
 /**
  * CSV export helper — RFC 4180 quoting. Quote every field so
  * commas/newlines/quotes round-trip cleanly.
@@ -152,6 +158,9 @@ export default function BroadcastDetailPage() {
   const router = useRouter();
   const t = useTranslations('Broadcasts.detail');
   const tStatus = useTranslations('Broadcasts.status');
+  const tGate = useTranslations('GatedButton');
+  const tPage = useTranslations('Contacts.page');
+  const canAct = useCan('send-messages');
   const broadcastId = params.id as string;
 
   const [broadcast, setBroadcast] = useState<Broadcast | null>(null);
@@ -161,6 +170,7 @@ export default function BroadcastDetailPage() {
   const [statusFilter, setStatusFilter] = useState<RecipientStatus | 'all'>(
     'all',
   );
+  const [recipientPage, setRecipientPage] = useState(1);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deliveryInFlight, setDeliveryInFlight] = useState(false);
@@ -203,6 +213,21 @@ export default function BroadcastDetailPage() {
     fetchData();
   }, [fetchData]);
 
+  // Poll live delivery progress while a broadcast send or resume is active.
+  useEffect(() => {
+    if (
+      broadcast?.status !== 'sending' &&
+      !deliveryInFlight &&
+      resumingScope === null
+    ) {
+      return;
+    }
+    const timer = setInterval(() => {
+      void fetchData();
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [broadcast?.status, deliveryInFlight, resumingScope, fetchData]);
+
   const filteredRecipients = useMemo(
     () =>
       statusFilter === 'all'
@@ -210,6 +235,16 @@ export default function BroadcastDetailPage() {
         : recipients.filter((r) => r.status === statusFilter),
     [recipients, statusFilter],
   );
+
+  const totalRecipientPages = Math.max(
+    1,
+    Math.ceil(filteredRecipients.length / RECIPIENTS_PAGE_SIZE),
+  );
+  const safeRecipientPage = Math.min(recipientPage, totalRecipientPages);
+  const paginatedRecipients = useMemo(() => {
+    const start = (safeRecipientPage - 1) * RECIPIENTS_PAGE_SIZE;
+    return filteredRecipients.slice(start, start + RECIPIENTS_PAGE_SIZE);
+  }, [filteredRecipients, safeRecipientPage]);
 
   function handleExport() {
     if (!broadcast) return;
@@ -222,7 +257,7 @@ export default function BroadcastDetailPage() {
       t('table.read'),
       t('table.error'),
     ];
-    const rows = recipients.map((r) => [
+    const rows = filteredRecipients.map((r) => [
       r.contact?.name ?? '',
       r.contact?.phone ?? '',
       r.status,
@@ -245,6 +280,7 @@ export default function BroadcastDetailPage() {
    * failed recipients.
    */
   async function handleResume(scope: 'pending' | 'failed') {
+    if (!canAct) return;
     setResumingScope(scope);
     try {
       const res = await fetch(`/api/whatsapp/broadcast/${broadcastId}/resume`, {
@@ -286,6 +322,7 @@ export default function BroadcastDetailPage() {
   }
 
   async function handleDelete() {
+    if (!canAct) return;
     setDeleting(true);
     const supabase = createClient();
     // broadcast_recipients cascades on broadcasts.id (migration 001), so a
@@ -376,7 +413,7 @@ export default function BroadcastDetailPage() {
             "Delete Pipeline" flow. Mid-send broadcasts can't be deleted
             because orphaning in-flight Meta messages would leave the
             funnel inconsistent. */}
-        {confirmDelete ? (
+        {canAct && (confirmDelete ? (
           <div className="flex items-center gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-sm">
             <span className="text-red-300">{t('deletePrompt')}</span>
             <Button
@@ -413,7 +450,7 @@ export default function BroadcastDetailPage() {
             <Trash2 className="h-3.5 w-3.5" />
             {t('delete')}
           </Button>
-        )}
+        ))}
       </div>
 
       {/* Resume / retry (issue #472). Only rendered when there is
@@ -432,8 +469,10 @@ export default function BroadcastDetailPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {pendingCount > 0 && (
-              <Button
+              <GatedButton
                 size="sm"
+                canAct={canAct}
+                gateReason={tGate('reasons.createBroadcasts')}
                 onClick={() => handleResume('pending')}
                 disabled={resumingScope !== null}
               >
@@ -443,12 +482,14 @@ export default function BroadcastDetailPage() {
                   <PlayCircle className="h-3.5 w-3.5" />
                 )}
                 {t('resumePending', { count: pendingCount })}
-              </Button>
+              </GatedButton>
             )}
             {retryableCount > 0 && (
-              <Button
+              <GatedButton
                 variant="outline"
                 size="sm"
+                canAct={canAct}
+                gateReason={tGate('reasons.createBroadcasts')}
                 onClick={() => handleResume('failed')}
                 disabled={resumingScope !== null}
                 className="border-border text-muted-foreground hover:bg-muted"
@@ -459,7 +500,7 @@ export default function BroadcastDetailPage() {
                   <RotateCcw className="h-3.5 w-3.5" />
                 )}
                 {t('retryFailed', { count: retryableCount })}
-              </Button>
+              </GatedButton>
             )}
           </div>
         </div>
@@ -540,7 +581,10 @@ export default function BroadcastDetailPage() {
               </DropdownMenuTrigger>
               <DropdownMenuContent className="border-border bg-popover">
                 <DropdownMenuItem
-                  onClick={() => setStatusFilter('all')}
+                  onClick={() => {
+                    setStatusFilter('all');
+                    setRecipientPage(1);
+                  }}
                   className={
                     statusFilter === 'all' ? 'text-primary' : 'text-popover-foreground'
                   }
@@ -550,7 +594,10 @@ export default function BroadcastDetailPage() {
                 {RECIPIENT_STATUSES.map((s) => (
                   <DropdownMenuItem
                     key={s}
-                    onClick={() => setStatusFilter(s)}
+                    onClick={() => {
+                      setStatusFilter(s);
+                      setRecipientPage(1);
+                    }}
                     className={
                       statusFilter === s
                         ? 'text-primary'
@@ -567,7 +614,7 @@ export default function BroadcastDetailPage() {
               variant="outline"
               size="sm"
               onClick={handleExport}
-              disabled={recipients.length === 0}
+              disabled={filteredRecipients.length === 0}
               className="border-border text-muted-foreground hover:bg-muted"
             >
               <Download className="h-3.5 w-3.5" />
@@ -599,7 +646,7 @@ export default function BroadcastDetailPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredRecipients.map((recipient) => {
+                {paginatedRecipients.map((recipient) => {
                   const rStatus = getRecipientStatus(recipient.status);
                   return (
                     <TableRow key={recipient.id} className="border-border">
@@ -639,6 +686,37 @@ export default function BroadcastDetailPage() {
                 })}
               </TableBody>
             </Table>
+            {totalRecipientPages > 1 && (
+              <div className="flex items-center justify-between border-t border-border px-4 py-3 text-xs text-muted-foreground">
+                <span>
+                  {safeRecipientPage} / {totalRecipientPages}
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setRecipientPage((p) => Math.max(1, p - 1))}
+                    disabled={safeRecipientPage <= 1}
+                    className="h-7 gap-1 px-2 text-xs"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    {tPage('previous')}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setRecipientPage((p) => Math.min(totalRecipientPages, p + 1))
+                    }
+                    disabled={safeRecipientPage >= totalRecipientPages}
+                    className="h-7 gap-1 px-2 text-xs"
+                  >
+                    {tPage('next')}
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

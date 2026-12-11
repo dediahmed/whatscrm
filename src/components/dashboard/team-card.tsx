@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Sparkles } from 'lucide-react'
+import { Sparkles, Users } from 'lucide-react'
 import { useFormatter, useTranslations } from 'next-intl'
 
 import { buttonVariants } from '@/components/ui/button'
@@ -18,6 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import type { DashboardOverview } from '@/lib/dashboard/overview'
 import { derivePresence, type PresenceStatus } from '@/lib/presence'
 import { cn } from '@/lib/utils'
+import { EmptyState } from './empty-state'
 import { initialsOf } from './initials'
 import { Skeleton } from './skeleton'
 import { useFormatDuration } from './use-format-duration'
@@ -50,6 +51,8 @@ export function TeamCard({ data, now }: { data: DashboardOverview | null; now: n
       <CardContent className="px-2">
         {!data ? (
           <Skeleton className="mx-2 h-40" />
+        ) : members.length === 0 && data.replies.ai.replies === 0 ? (
+          <EmptyState icon={Users} title={t('title')} hint={t('description')} className="mx-2" />
         ) : (
           <Table>
             <TableHeader>

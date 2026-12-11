@@ -139,6 +139,7 @@ export function MembersTab() {
   const [pendingMemberAction, setPendingMemberAction] = useState<string | null>(
     null,
   );
+  const [revokingInviteId, setRevokingInviteId] = useState<string | null>(null);
 
   const loadEverything = useCallback(async () => {
     try {
@@ -255,6 +256,8 @@ export function MembersTab() {
   }
 
   async function handleRevoke(invite: Invitation) {
+    if (revokingInviteId) return;
+    setRevokingInviteId(invite.id);
     try {
       const res = await fetch(`/api/account/invitations/${invite.id}`, {
         method: 'DELETE',
@@ -269,6 +272,8 @@ export function MembersTab() {
     } catch (err) {
       console.error('[MembersTab] revoke error:', err);
       toast.error(t('networkError'));
+    } finally {
+      setRevokingInviteId(null);
     }
   }
 
@@ -545,9 +550,14 @@ export function MembersTab() {
                         variant="outline"
                         size="sm"
                         onClick={() => handleRevoke(inv)}
+                        disabled={revokingInviteId === inv.id}
                         className="border-red-500/40 bg-red-500/10 text-red-300 hover:bg-red-500/20 hover:border-red-500/60 hover:text-red-200"
                       >
-                        <MailX className="size-4" />
+                        {revokingInviteId === inv.id ? (
+                          <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                          <MailX className="size-4" />
+                        )}
                         {t('revoke')}
                       </Button>
                     </li>

@@ -87,6 +87,7 @@ export default function AutomationsPage() {
   }, [])
 
   async function toggleActive(a: Automation, next: boolean) {
+    if (!canCreate) return
     // Optimistic flip so the switch feels instant.
     setAutomations((prev) =>
       prev?.map((x) => (x.id === a.id ? { ...x, is_active: next } : x)) ?? prev,
@@ -109,6 +110,7 @@ export default function AutomationsPage() {
   }
 
   async function duplicate(a: Automation) {
+    if (!canCreate) return
     const res = await fetch(`/api/automations/${a.id}/duplicate`, { method: "POST" })
     if (!res.ok) {
       const body = await res.json().catch(() => ({}))
@@ -120,7 +122,7 @@ export default function AutomationsPage() {
   }
 
   async function confirmDelete() {
-    if (!pendingDelete) return
+    if (!canCreate || !pendingDelete) return
     setDeleting(true)
     const res = await fetch(`/api/automations/${pendingDelete.id}`, { method: "DELETE" })
     setDeleting(false)
@@ -135,6 +137,7 @@ export default function AutomationsPage() {
   }
 
   async function startFromTemplate(slug: TemplateSlug) {
+    if (!canCreate) return
     router.push(`/automations/new?template=${slug}`)
   }
 
@@ -189,8 +192,10 @@ export default function AutomationsPage() {
               return (
                 <button
                   key={slug}
+                  type="button"
+                  disabled={!canCreate}
                   onClick={() => startFromTemplate(slug)}
-                  className="group flex flex-col items-start rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-primary/50 hover:bg-card/80"
+                  className="group flex flex-col items-start rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-primary/50 hover:bg-card/80 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary group-hover:bg-primary/15">
                     <Icon className="h-5 w-5" />
@@ -220,6 +225,7 @@ export default function AutomationsPage() {
             <AutomationCard
               key={a.id}
               automation={a}
+              canManage={canCreate}
               onToggle={(next) => toggleActive(a, next)}
               onEdit={() => router.push(`/automations/${a.id}/edit`)}
               onDuplicate={() => duplicate(a)}
@@ -264,6 +270,7 @@ export default function AutomationsPage() {
 
 function AutomationCard({
   automation,
+  canManage,
   onToggle,
   onEdit,
   onDuplicate,
@@ -272,6 +279,7 @@ function AutomationCard({
   t,
 }: {
   automation: Automation
+  canManage: boolean
   onToggle: (next: boolean) => void
   onEdit: () => void
   onDuplicate: () => void
@@ -336,6 +344,7 @@ function AutomationCard({
         <div className="flex items-center gap-3">
           <Switch
             checked={automation.is_active}
+            disabled={!canManage}
             onCheckedChange={(v) => onToggle(!!v)}
             aria-label={automation.is_active ? t("deactivate") : t("activate")}
           />
@@ -352,19 +361,25 @@ function AutomationCard({
                 <Pencil className="h-4 w-4" />
                 {t("edit")}
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={onDuplicate}>
-                <Copy className="h-4 w-4" />
-                {t("duplicate")}
-              </DropdownMenuItem>
+              {canManage && (
+                <DropdownMenuItem onClick={onDuplicate}>
+                  <Copy className="h-4 w-4" />
+                  {t("duplicate")}
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onClick={onLogs}>
                 <FileText className="h-4 w-4" />
                 {t("viewLogs")}
               </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onClick={onDelete}>
-                <Trash2 className="h-4 w-4" />
-                {t("delete")}
-              </DropdownMenuItem>
+              {canManage && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem variant="destructive" onClick={onDelete}>
+                    <Trash2 className="h-4 w-4" />
+                    {t("delete")}
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

@@ -23,5 +23,9 @@ export function unreadCountChange(
   if (change.eventType === "INSERT") {
     return change.new.read_at ? NO_CHANGE : { kind: "delta", delta: 1 };
   }
-  return change.new.read_at ? { kind: "delta", delta: -1 } : NO_CHANGE;
+  // Decrement only when an unread row transitions to read; ignore
+  // subsequent updates to already-read rows.
+  return change.new.read_at && !change.old.read_at
+    ? { kind: "delta", delta: -1 }
+    : NO_CHANGE;
 }

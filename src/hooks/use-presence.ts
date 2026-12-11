@@ -151,6 +151,7 @@ export function usePresence(enabled = true): UsePresenceResult {
       cancelled = true;
       clearInterval(tick);
       supabase.removeChannel(channel);
+      setRows(new Map());
     };
   }, [active, accountId]);
 

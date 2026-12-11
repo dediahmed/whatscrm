@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
@@ -71,6 +71,16 @@ export function ContactForm({
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [loadingTags, setLoadingTags] = useState(false);
 
+  const fetchTags = useCallback(async () => {
+    setLoadingTags(true);
+    const { data } = await supabase
+      .from('tags')
+      .select('*')
+      .order('name');
+    if (data) setTags(data);
+    setLoadingTags(false);
+  }, [supabase]);
+
   useEffect(() => {
     if (open) {
       setName(contact?.name ?? '');
@@ -79,9 +89,9 @@ export function ContactForm({
       setCompany(contact?.company ?? '');
       setSelectedTagIds(contactTags.map((ct) => ct.tag_id));
       setDupMatch(null);
-      fetchTags();
+      void fetchTags();
     }
-  }, [open, contact]);
+  }, [open, contact, contactTags, fetchTags]);
 
   // Look up an existing contact with this number (new contacts only).
   // Runs on blur so we don't query on every keystroke.
@@ -103,16 +113,6 @@ export function ContactForm({
     } finally {
       setCheckingDup(false);
     }
-  }
-
-  async function fetchTags() {
-    setLoadingTags(true);
-    const { data } = await supabase
-      .from('tags')
-      .select('*')
-      .order('name');
-    if (data) setTags(data);
-    setLoadingTags(false);
   }
 
   function toggleTag(tagId: string) {
@@ -191,18 +191,28 @@ export function ContactForm({
         contactId = data.id;
       }
 
-      // Sync tags
+      // Sync tags independently so a partial tag failure never leaves an
+      // already-created contact modal stuck open in "Add" mode.
       if (contactId) {
         const existingTagIds = new Set(contactTags.map((tag) => tag.tag_id));
         const desiredTagIds = new Set(selectedTagIds);
         const toRemove = [...existingTagIds].filter((id) => !desiredTagIds.has(id));
         const toAdd = [...desiredTagIds].filter((id) => !existingTagIds.has(id));
 
-        for (const tagId of toRemove) {
-          await deleteContactTag(contactId, tagId);
-        }
-        for (const tagId of toAdd) {
-          await addContactTag(contactId, tagId);
+        if (toRemove.length > 0 || toAdd.length > 0) {
+          try {
+            for (const tagId of toRemove) {
+              await deleteContactTag(contactId, tagId);
+            }
+            for (const tagId of toAdd) {
+              await addContactTag(contactId, tagId);
+            }
+          } catch (tagErr) {
+            toast.error(tagErr instanceof Error ? tagErr.message : t('toastError'));
+            onOpenChange(false);
+            onSaved();
+            return;
+          }
         }
       }
 

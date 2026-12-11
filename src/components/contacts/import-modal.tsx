@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { fetchAllPages } from '@/lib/supabase/paged-query';
 import { useAuth } from '@/hooks/use-auth';
 import {
   dedupeByPhone,
@@ -237,18 +238,22 @@ export function ImportModal({
       } = dedupeByPhone(parsedRows);
       skipped += inFileDupes;
 
-      // 2) Skip numbers already in this account. One read of the
-      //    generated `phone_normalized` column (migration 022) → Set.
-      const { data: existingRows } = await supabase
-        .from('contacts')
-        .select('phone_normalized')
-        .eq('account_id', accountId);
+      // 2) Skip numbers already in this account. Page through every row so
+      //    CRMs with >1,000 existing contacts don't miss duplicates.
+      const existingRows = await fetchAllPages<{
+        phone_normalized: string | null;
+      }>((from, to) =>
+        supabase
+          .from('contacts')
+          .select('phone_normalized')
+          .eq('account_id', accountId)
+          .order('id')
+          .range(from, to),
+      );
       const existing = new Set(
-        (existingRows ?? [])
-          .map(
-            (r) => (r as { phone_normalized: string | null }).phone_normalized
-          )
-          .filter((p): p is string => !!p)
+        existingRows
+          .map((r) => r.phone_normalized)
+          .filter((p): p is string => !!p),
       );
 
       const toInsert = unique.filter((row) => {

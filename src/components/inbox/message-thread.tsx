@@ -3,6 +3,7 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { useCan } from "@/hooks/use-can";
 import { usePresence } from "@/hooks/use-presence";
 import { PresenceDot } from "@/components/presence/presence-dot";
 import { presenceLabel } from "@/lib/presence";
@@ -127,6 +128,7 @@ interface MessageThreadProps {
    */
   contactPanelOpen?: boolean;
   onToggleContactPanel?: () => void;
+  onOpenMobileContact?: () => void;
 }
 
 function formatDateSeparator(dateStr: string, t: ReturnType<typeof useTranslations>, locale: string): string {
@@ -186,6 +188,7 @@ export function MessageThread({
   onRefresh,
   contactPanelOpen,
   onToggleContactPanel,
+  onOpenMobileContact,
 }: MessageThreadProps) {
   const t = useTranslations("Inbox.messageThread");
   const locale = useLocale();
@@ -193,6 +196,7 @@ export function MessageThread({
   const tQuote = useTranslations("Inbox.replyQuote");
 
   const { user } = useAuth();
+  const canSend = useCan("send-messages");
   const { getPresence, getRow, now } = usePresence();
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -291,7 +295,14 @@ export function MessageThread({
     };
   }, [profilesVersion]);
 
-  // 24-hour session timer
+  // 24-hour session timer — ticks every 60s so countdown & expiry
+  // state stay accurate even while reading an idle conversation.
+  const [sessionNow, setSessionNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setSessionNow(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
   const sessionInfo = useMemo(() => {
     if (!messages.length) return { expired: false, remaining: "" };
 
@@ -302,7 +313,7 @@ export function MessageThread({
 
     if (!lastCustomerMsg) return { expired: true, remaining: tTimer("noCustomerMessages") };
 
-    const hoursSince = differenceInHours(new Date(), new Date(lastCustomerMsg.created_at));
+    const hoursSince = differenceInHours(sessionNow, new Date(lastCustomerMsg.created_at));
     const expired = hoursSince >= 24;
 
     if (expired) {
@@ -316,7 +327,7 @@ export function MessageThread({
         : tTimer("xmRemaining", { minutes: Math.floor(hoursLeft * 60) });
 
     return { expired, remaining };
-  }, [messages, tTimer]);
+  }, [messages, sessionNow, tTimer]);
 
   // Store latest callback in a ref so fetchMessages doesn't need to
   // depend on `onMessagesLoaded` — otherwise parent re-renders cause
@@ -353,6 +364,7 @@ export function MessageThread({
   // arriving while the thread is open don't trigger a full refetch —
   // they only flip hasUnread, which only the reset effect listens to.
   useEffect(() => {
+    setReplyTo(null);
     if (!conversationId) return;
 
     const supabase = createClient();
@@ -465,6 +477,7 @@ export function MessageThread({
   // (not at the page level) keeps the channel scoped to the visible
   // conversation and avoids cross-conversation chatter on a busy inbox.
   useEffect(() => {
+    setReplyTo(null);
     if (!conversationId) return;
     const supabase = createClient();
 
@@ -561,7 +574,10 @@ export function MessageThread({
       });
   }, [conversationId, hasUnread]);
 
-  // Auto-scroll to bottom on new messages
+  // Auto-scroll to bottom only when opening a thread or when a new tail
+  // message arrives — NOT when loading older pages or updating status/reactions.
+  const lastScrolledConvRef = useRef<string | undefined>(undefined);
+  const lastTailIdRef = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -571,8 +587,15 @@ export function MessageThread({
       el.scrollTop = el.scrollHeight - anchor.scrollHeight + anchor.scrollTop;
       return;
     }
-    el.scrollTop = el.scrollHeight;
-  }, [messages]);
+    const tailId = messages[messages.length - 1]?.id;
+    const switchedConv = lastScrolledConvRef.current !== conversationId;
+    const appendedTail = tailId !== undefined && tailId !== lastTailIdRef.current;
+    lastScrolledConvRef.current = conversationId;
+    lastTailIdRef.current = tailId;
+    if (switchedConv || appendedTail) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [messages, conversationId]);
 
   const handleSend = useCallback(
     async (text: string, replyToId?: string) => {
@@ -752,17 +775,23 @@ export function MessageThread({
 
   const handleStatusChange = useCallback(
     async (status: ConversationStatus) => {
-      if (!conversation) return;
+      if (!canSend || !conversation) return;
 
       const supabase = createClient();
-      await supabase
+      const { error } = await supabase
         .from("conversations")
         .update({ status })
         .eq("id", conversation.id);
 
+      if (error) {
+        console.error("Failed to update conversation status:", error);
+        toast.error(error.message);
+        return;
+      }
+
       onStatusChange(conversation.id, status);
     },
-    [conversation, onStatusChange]
+    [canSend, conversation, onStatusChange]
   );
 
   const handleOpenTemplates = useCallback(() => {
@@ -894,8 +923,7 @@ export function MessageThread({
   // function dependency-free w.r.t. the reaction list.
   const postReaction = useCallback(
     async (messageId: string, emoji: string) => {
-      if (!user?.id || !conversation) {
-        console.warn("[reactions] missing user or conversation");
+      if (!canSend || !user?.id || !conversation) {
         return;
       }
       if (messageId.startsWith("temp-")) {
@@ -936,12 +964,12 @@ export function MessageThread({
         setReactions(snapshot);
       }
     },
-    [conversation, user?.id, t],
+    [canSend, conversation, user?.id, t],
   );
 
   const handleAssignChange = useCallback(
     async (agentId: string | null) => {
-      if (!conversation) return;
+      if (!canSend || !conversation) return;
 
       const supabase = createClient();
       const { data, error } = await supabase
@@ -968,7 +996,7 @@ export function MessageThread({
 
       onAssignChange(conversation.id, assignedAgentId);
     },
-    [conversation, onAssignChange, t],
+    [canSend, conversation, onAssignChange, t],
   );
 
   // Empty state — same WhatsApp-style doodle background as the active
@@ -1056,6 +1084,17 @@ export function MessageThread({
               smaller laptops; this lets agents reclaim it when they just
               want to read and reply. Hidden on mobile, where the sidebar
               never renders as a permanent panel anyway. Issue #258. */}
+          {onOpenMobileContact && (
+            <button
+              type="button"
+              onClick={onOpenMobileContact}
+              aria-label={t("showContactPanel")}
+              title={t("showContact")}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:hidden"
+            >
+              <PanelRightOpen className="h-4 w-4" />
+            </button>
+          )}
           {onToggleContactPanel && (
             <button
               type="button"
@@ -1102,10 +1141,13 @@ export function MessageThread({
 
           {/* Status dropdown */}
           <DropdownMenu>
-            <DropdownMenuTrigger className={cn(
-                  "inline-flex items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted",
-                  currentStatus?.color ?? "text-muted-foreground"
-                )}>
+            <DropdownMenuTrigger
+              disabled={!canSend}
+              className={cn(
+                "inline-flex items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60",
+                currentStatus?.color ?? "text-muted-foreground"
+              )}
+            >
                 {currentStatus ? t(`status${currentStatus.label}`) : t("status")}
                 <ChevronDown className="h-3 w-3" />
             </DropdownMenuTrigger>
@@ -1128,8 +1170,9 @@ export function MessageThread({
           {/* Assign dropdown */}
           <DropdownMenu>
             <DropdownMenuTrigger
+              disabled={!canSend}
               className={cn(
-                "inline-flex items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted",
+                "inline-flex items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60",
                 assignedAgentId ? "text-primary" : "text-muted-foreground"
               )}
             >
@@ -1243,20 +1286,47 @@ export function MessageThread({
                         }
                       : null;
                     const msgReactions = reactionsByMessageId.get(msg.id);
+                    const canReactToMessage =
+                      canSend &&
+                      !msg.id.startsWith("temp-") &&
+                      msg.status !== "failed";
                     // Toggle is computed at the call site — no extra hook.
                     const handlePillToggle = (emoji: string) => {
                       const current = businessReactionOn(msgReactions, msg.id);
                       const next = current?.emoji === emoji ? "" : emoji;
                       void postReaction(msg.id, next);
                     };
+                    const retryFailed =
+                      canSend &&
+                      msg.status === "failed" &&
+                      (msg.content_type === "text" ||
+                        (msg.content_type === "interactive" && !!msg.interactive_payload))
+                        ? () => {
+                            if (msg.content_type === "interactive" && msg.interactive_payload) {
+                              void handleSendInteractive(
+                                msg.interactive_payload,
+                                msg.reply_to_message_id ?? undefined,
+                              );
+                            } else if (msg.content_text) {
+                              void handleSend(
+                                msg.content_text,
+                                msg.reply_to_message_id ?? undefined,
+                              );
+                            }
+                          }
+                        : undefined;
                     return (
                       <MessageActions
                         key={msg.id}
                         message={msg}
-                        onReply={() => handleStartReply(msg)}
-                        onReact={(emoji) => {
-                          if (emoji) void postReaction(msg.id, emoji);
-                        }}
+                        onReply={canSend ? () => handleStartReply(msg) : undefined}
+                        onReact={
+                          canReactToMessage
+                            ? (emoji) => {
+                                if (emoji) void postReaction(msg.id, emoji);
+                              }
+                            : undefined
+                        }
                       >
                         <MessageBubble
                           message={msg}
@@ -1267,8 +1337,9 @@ export function MessageThread({
                           }
                           reply={reply}
                           reactions={msgReactions}
-                          onToggleReaction={handlePillToggle}
+                          onToggleReaction={canReactToMessage ? handlePillToggle : undefined}
                           onOpenMedia={handleMediaChange}
+                          onRetry={retryFailed}
                         />
                       </MessageActions>
                     );

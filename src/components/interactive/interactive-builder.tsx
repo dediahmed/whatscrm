@@ -232,7 +232,7 @@ function ButtonsEditor({
       <div className="flex flex-col gap-2">
         {buttons.map((b, i) => (
           <div
-            key={i}
+            key={b.id || `btn-${i}`}
             className="flex items-center gap-2 rounded-md border border-border bg-muted/40 p-2"
           >
             {advanced && (
@@ -359,6 +359,7 @@ function ListEditor({
           <div className="mb-2 flex items-center gap-2">
             <Input
               value={section.title ?? ""}
+              maxLength={INTERACTIVE_LIMITS.listRowTitleMaxLength}
               onChange={(e) => updateSection(sIdx, { title: e.target.value })}
               placeholder={t("sectionTitlePlaceholder")}
               className="flex-1 bg-muted text-xs"
@@ -376,7 +377,7 @@ function ListEditor({
           </div>
           <div className="flex flex-col gap-2">
             {section.rows.map((row, rIdx) => (
-              <div key={rIdx} className="rounded border border-border bg-card p-2">
+              <div key={row.id || `row-${sIdx}-${rIdx}`} className="rounded border border-border bg-card p-2">
                 <div className="flex items-center gap-2">
                   {advanced && (
                     <Input

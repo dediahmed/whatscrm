@@ -56,6 +56,10 @@ export default function AutomationLogsPage({
         ])
         if (autRes.error) throw autRes.error
         if (logRes.error) throw logRes.error
+        if (!autRes.data) {
+          setError(t("loadError"))
+          return
+        }
         setAutomation(autRes.data as Automation | null)
         setLogs((logRes.data ?? []) as AutomationLog[])
       } catch (err) {
