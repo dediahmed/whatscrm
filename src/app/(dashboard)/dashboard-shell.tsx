@@ -108,12 +108,14 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
             el.style.setProperty("--gx", `${e.clientX - rect.left}px`);
             el.style.setProperty("--gy", `${e.clientY - rect.top}px`);
           }}
-          className="pixel-bg relative flex-1 overflow-x-hidden overflow-y-auto"
+          className="pixel-bg relative flex min-h-0 flex-1 flex-col overflow-hidden"
         >
           <div aria-hidden className="pixel-cursor-glow" />
-          <main className="relative z-10 p-5 sm:p-6 lg:p-8">
+          <main className="relative z-10 flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto p-5 sm:p-6 lg:p-8">
             <AccountAccessAlert />
-            <PageEntrance>{children}</PageEntrance>
+            <PageEntrance className="flex min-h-0 grow shrink-0 flex-col">
+              {children}
+            </PageEntrance>
           </main>
         </div>
       </div>
