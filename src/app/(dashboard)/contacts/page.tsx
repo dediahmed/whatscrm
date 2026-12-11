@@ -49,10 +49,16 @@ import {
   SlidersHorizontal,
   Filter,
   X,
+  FileSpreadsheet,
+  RefreshCw,
 } from 'lucide-react';
 import { ContactForm } from '@/components/contacts/contact-form';
 import { ContactDetailView } from '@/components/contacts/contact-detail-view';
 import { ImportModal } from '@/components/contacts/import-modal';
+import {
+  GoogleSheetsModal,
+  type GoogleSheetsStatusPayload,
+} from '@/components/contacts/google-sheets-modal';
 import { CustomFieldsManager } from '@/components/contacts/custom-fields-manager';
 import { useCan } from '@/hooks/use-can';
 import { GatedButton } from '@/components/ui/gated-button';
@@ -94,6 +100,10 @@ export default function ContactsPage() {
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailContactId, setDetailContactId] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [sheetsOpen, setSheetsOpen] = useState(false);
+  const [sheetsStatus, setSheetsStatus] =
+    useState<GoogleSheetsStatusPayload | null>(null);
+  const [syncingSheets, setSyncingSheets] = useState(false);
   const [customFieldsOpen, setCustomFieldsOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Contact | null>(null);
@@ -256,6 +266,85 @@ export default function ContactsPage() {
     fetchContacts();
   }, [fetchContacts]);
 
+  const fetchSheetsStatus = useCallback(async () => {
+    try {
+      const res = await fetch('/api/integrations/google-sheets/status', {
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        setSheetsStatus((await res.json()) as GoogleSheetsStatusPayload);
+      }
+    } catch {
+      // Integration status is non-blocking for Contacts list loading.
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchSheetsStatus().then(() => {
+      if (typeof window === 'undefined') return;
+      const params = new URLSearchParams(window.location.search);
+      const sheetsParam = params.get('sheets');
+      const sheetsErr = params.get('sheets_error');
+      if (sheetsParam === 'connected') {
+        toast.success(t('sheetsConnectedToast'));
+        setSheetsOpen(true);
+        params.delete('sheets');
+        const nextSearch = params.toString();
+        window.history.replaceState(
+          null,
+          '',
+          `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`,
+        );
+      } else if (sheetsErr) {
+        toast.error(t('sheetsOAuthFailed', { reason: sheetsErr }));
+        setSheetsOpen(true);
+        params.delete('sheets_error');
+        const nextSearch = params.toString();
+        window.history.replaceState(
+          null,
+          '',
+          `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`,
+        );
+      }
+    });
+  }, [fetchSheetsStatus, t]);
+
+  async function handleQuickRefreshSheets() {
+    if (!canEdit || syncingSheets) return;
+    setSyncingSheets(true);
+    try {
+      const res = await fetch('/api/integrations/google-sheets/sync', {
+        method: 'POST',
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        summary?: {
+          contactsCreated: number;
+          contactsUpdated: number;
+          ordersCreated: number;
+        };
+        error?: string;
+      };
+      await fetchSheetsStatus();
+      if (!res.ok || !body.summary) {
+        toast.error(body.error || t('sheetsSyncFailed'));
+        return;
+      }
+      toast.success(
+        t('sheetsSyncSuccessToast', {
+          contactsCreated: body.summary.contactsCreated,
+          contactsUpdated: body.summary.contactsUpdated,
+          ordersCreated: body.summary.ordersCreated,
+        }),
+      );
+      fetchContacts();
+      fetchTags();
+    } catch {
+      toast.error(t('sheetsSyncFailed'));
+    } finally {
+      setSyncingSheets(false);
+    }
+  }
+
   function openAddForm() {
     setEditContact(null);
     setEditContactTags([]);
@@ -406,6 +495,29 @@ export default function ContactsPage() {
             <Upload className="size-4" />
             {t('importBtn')}
           </GatedButton>
+          <Button
+            variant="outline"
+            onClick={() => setSheetsOpen(true)}
+            className="border-border text-muted-foreground hover:bg-muted"
+          >
+            <FileSpreadsheet className="size-4 text-emerald-500" />
+            {t('googleSheetsBtn')}
+          </Button>
+          {sheetsStatus?.connected && sheetsStatus.spreadsheetId && (
+            <GatedButton
+              variant="outline"
+              canAct={canEdit}
+              gateReason={tGate('reasons.addOrImportContacts')}
+              onClick={() => void handleQuickRefreshSheets()}
+              disabled={syncingSheets}
+              className="border-border text-foreground hover:bg-muted"
+            >
+              <RefreshCw
+                className={`size-4 ${syncingSheets ? 'animate-spin' : ''}`}
+              />
+              {t('refreshSheetsBtn')}
+            </GatedButton>
+          )}
           <GatedButton
             canAct={canEdit}
             gateReason={tGate('reasons.addOrImportContacts')}
@@ -796,6 +908,18 @@ export default function ContactsPage() {
         open={importOpen}
         onOpenChange={setImportOpen}
         onImported={fetchContacts}
+      />
+
+      {/* Google Sheets OAuth & Sync Modal */}
+      <GoogleSheetsModal
+        open={sheetsOpen}
+        onOpenChange={setSheetsOpen}
+        status={sheetsStatus}
+        onStatusUpdated={setSheetsStatus}
+        onSynced={() => {
+          fetchContacts();
+          fetchTags();
+        }}
       />
 
       {/* Custom Fields Manager (admin+) */}

@@ -187,6 +187,19 @@ BEGIN
     RAISE EXCEPTION 'Require AAL2 authentication restrictive policies are missing — migration 061 did not apply';
   END IF;
 
+  IF to_regclass('public.google_sheets_integrations') IS NULL THEN
+    RAISE EXCEPTION 'public.google_sheets_integrations is missing — migration 062 did not apply';
+  END IF;
+
+  IF to_regclass('public.idx_deals_account_external_order') IS NULL THEN
+    RAISE EXCEPTION 'idx_deals_account_external_order is missing — migration 062 did not apply';
+  END IF;
+
+  IF has_table_privilege('anon', 'public.google_sheets_integrations', 'SELECT')
+     OR has_table_privilege('authenticated', 'public.google_sheets_integrations', 'SELECT') THEN
+    RAISE EXCEPTION 'google_sheets_integrations must not be readable directly by anon/authenticated';
+  END IF;
+
   RAISE NOTICE 'schema verification passed';
 END
 $$;

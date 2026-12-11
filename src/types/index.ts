@@ -407,6 +407,8 @@ export interface Deal {
   expected_close_date?: string;
   status?: DealStatus;
   closed_at?: string | null;
+  external_source?: string | null;
+  external_order_id?: string | null;
   created_at: string;
   updated_at?: string;
   contact?: Contact;
