@@ -10,7 +10,11 @@ import { NextRequest } from "next/server";
 //                      i.e. the freshly *rotated* auth token. The whole point
 //                      of the test is that these must survive onto whatever
 //                      response the middleware returns — including redirects.
-let mockUser: { id: string } | null = null;
+let mockUser: { id: string; factors?: Array<{ status: string }> } | null = null;
+let mockAal: {
+  currentLevel: string | null;
+  nextLevel: string | null;
+} = { currentLevel: "aal2", nextLevel: "aal2" };
 let refreshedCookies: Array<{
   name: string;
   value: string;
@@ -33,6 +37,12 @@ vi.mock("@supabase/ssr", () => ({
         if (refreshedCookies.length) opts.cookies.setAll(refreshedCookies);
         return { data: { user: mockUser } };
       },
+      mfa: {
+        getAuthenticatorAssuranceLevel: async () => ({
+          data: mockUser ? mockAal : { currentLevel: null, nextLevel: null },
+          error: null,
+        }),
+      },
     },
   }),
 }));
@@ -44,6 +54,7 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = "https://test.supabase.co";
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key";
   mockUser = null;
+  mockAal = { currentLevel: "aal2", nextLevel: "aal2" };
   refreshedCookies = [];
 });
 
@@ -57,7 +68,7 @@ const ROTATED = {
 
 describe("middleware — refreshed auth cookies survive redirects", () => {
   it("carries the rotated token when redirecting a signed-in user off /login", async () => {
-    mockUser = { id: "user-1" };
+    mockUser = { id: "user-1", factors: [{ status: "verified" }] };
     refreshedCookies = [ROTATED];
 
     const res = await middleware(
@@ -89,7 +100,7 @@ describe("middleware — refreshed auth cookies survive redirects", () => {
   });
 
   it("redirects a signed-in user with an invite token to /join/<token>", async () => {
-    mockUser = { id: "user-1" };
+    mockUser = { id: "user-1", factors: [{ status: "verified" }] };
     refreshedCookies = [ROTATED];
 
     const res = await middleware(
@@ -100,8 +111,8 @@ describe("middleware — refreshed auth cookies survive redirects", () => {
     expect(res.cookies.get(ROTATED.name)?.value).toBe(ROTATED.value);
   });
 
-  it("passes through (no redirect) for a signed-in user on a protected page", async () => {
-    mockUser = { id: "user-1" };
+  it("passes through (no redirect) for a signed-in aal2 user on a protected page", async () => {
+    mockUser = { id: "user-1", factors: [{ status: "verified" }] };
     refreshedCookies = [ROTATED];
 
     const res = await middleware(
@@ -110,6 +121,76 @@ describe("middleware — refreshed auth cookies survive redirects", () => {
 
     // No redirect — the normal NextResponse.next() already carries cookies.
     expect(res.headers.get("location")).toBeNull();
+    expect(res.cookies.get(ROTATED.name)?.value).toBe(ROTATED.value);
+  });
+});
+
+describe("middleware — mandatory 2-step authentication (AAL2)", () => {
+  it("redirects an un-enrolled user from /dashboard to /mfa/setup and preserves rotated cookies", async () => {
+    mockUser = { id: "user-1", factors: [] };
+    mockAal = { currentLevel: "aal1", nextLevel: "aal1" };
+    refreshedCookies = [ROTATED];
+
+    const res = await middleware(new NextRequest("https://app.test/dashboard"));
+
+    expect(res.status).toBe(307);
+    expect(new URL(res.headers.get("location")!).pathname).toBe("/mfa/setup");
+    expect(res.cookies.get(ROTATED.name)?.value).toBe(ROTATED.value);
+  });
+
+  it("redirects an enrolled aal1 user from /settings?tab=security to /mfa/verify preserving next", async () => {
+    mockUser = { id: "user-1", factors: [{ status: "verified" }] };
+    mockAal = { currentLevel: "aal1", nextLevel: "aal2" };
+
+    const res = await middleware(
+      new NextRequest("https://app.test/settings?tab=security"),
+    );
+
+    expect(res.status).toBe(307);
+    const location = new URL(res.headers.get("location")!);
+    expect(location.pathname).toBe("/mfa/verify");
+    expect(location.searchParams.get("next")).toBe("/settings?tab=security");
+  });
+
+  it("allows an aal1 user with verified factor on /mfa/verify and /reset-password", async () => {
+    mockUser = { id: "user-1", factors: [{ status: "verified" }] };
+    mockAal = { currentLevel: "aal1", nextLevel: "aal2" };
+
+    const verifyRes = await middleware(
+      new NextRequest("https://app.test/mfa/verify"),
+    );
+    expect(verifyRes.headers.get("location")).toBeNull();
+
+    const resetRes = await middleware(
+      new NextRequest("https://app.test/reset-password"),
+    );
+    expect(resetRes.headers.get("location")).toBeNull();
+  });
+
+  it("redirects unauthenticated visitors off /mfa/setup and /mfa/verify to /login", async () => {
+    mockUser = null;
+
+    const setupRes = await middleware(
+      new NextRequest("https://app.test/mfa/setup"),
+    );
+    expect(new URL(setupRes.headers.get("location")!).pathname).toBe("/login");
+
+    const verifyRes = await middleware(
+      new NextRequest("https://app.test/mfa/verify"),
+    );
+    expect(new URL(verifyRes.headers.get("location")!).pathname).toBe("/login");
+  });
+
+  it("returns 403 JSON for session API routes when session is still aal1", async () => {
+    mockUser = { id: "user-1", factors: [{ status: "verified" }] };
+    mockAal = { currentLevel: "aal1", nextLevel: "aal2" };
+    refreshedCookies = [ROTATED];
+
+    const res = await middleware(
+      new NextRequest("https://app.test/api/account/sessions"),
+    );
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "mfa_required" });
     expect(res.cookies.get(ROTATED.name)?.value).toBe(ROTATED.value);
   });
 });

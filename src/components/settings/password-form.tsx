@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { Loader2, KeyRound } from 'lucide-react';
 
+import { createClient as createSupabaseJsClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';
@@ -49,14 +50,26 @@ export function PasswordForm() {
     setSaving(true);
 
     try {
-      // Supabase doesn't expose a "verify password without issuing a
-      // session" API, so we re-authenticate with the provided current
-      // password. If it matches, the session refreshes silently; if it
-      // doesn't, we abort before calling updateUser.
-      const { error: signInError } = await supabase.auth.signInWithPassword({
+      // Verify the current password on an ephemeral, non-persisted client
+      // so the active SSR session stays at AAL2 (`updateUser` rejects AAL1
+      // whenever 2FA is active) and immediately remove that temporary session.
+      const verifier = createSupabaseJsClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+        {
+          auth: {
+            persistSession: false,
+            autoRefreshToken: false,
+            detectSessionInUrl: false,
+            storageKey: 'wacrm-password-verify',
+          },
+        },
+      );
+      const { error: signInError } = await verifier.auth.signInWithPassword({
         email: profile.email,
         password: current,
       });
+      await verifier.auth.signOut({ scope: 'local' }).catch(() => {});
       if (signInError) {
         toast.error(t('currentPasswordIncorrect'));
         return;

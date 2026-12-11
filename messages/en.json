@@ -1630,7 +1630,8 @@
       "fieldsCount": "{count} custom {count, plural, =1 {field} other {fields}}",
       "appearance": "{mode} mode · {theme} accent",
       "yourAccount": "Your account",
-      "loading": "Loading…"
+      "loading": "Loading…",
+      "twoFactorRequired": "2-step verification required"
     },
     "members": {
       "title": "Team members",
@@ -2078,7 +2079,60 @@
     },
     "security": {
       "title": "Login & security",
-      "description": "Change your password and sign out of your devices. These keep your account safe."
+      "description": "Manage mandatory two-step verification, update your password, and review or revoke logged-in devices.",
+      "twoFactor": {
+        "title": "Two-step verification",
+        "requiredBadge": "Required",
+        "description": "An authenticator app code is required every time you sign in to access your account.",
+        "addAuthenticator": "Add authenticator app",
+        "loading": "Loading authenticators…",
+        "retry": "Retry",
+        "noneFound": "No verified authenticator app found.",
+        "defaultName": "Authenticator app {index}",
+        "activeBadge": "Active",
+        "addedOn": "Added {date}",
+        "remove": "Remove",
+        "lastFactorHint": "At least one verified authenticator app is required to keep your account protected. Add a new authenticator before removing this one.",
+        "multiFactorHint": "Any verified authenticator app listed above can be used when signing in.",
+        "enrollTitle": "Add authenticator app",
+        "enrollDesc": "Scan this QR code with Google Authenticator, 1Password, or Authy, then enter the 6-digit code to activate it.",
+        "backupDefaultName": "Authenticator {index}",
+        "addedToast": "Authenticator app added",
+        "removedToast": "Authenticator app removed",
+        "removeFailed": "Failed to remove authenticator app",
+        "removeTitle": "Remove authenticator app?",
+        "removeDesc": "Remove \"{name}\" from your account? You will no longer be able to use codes from that app to sign in.",
+        "cancel": "Cancel",
+        "confirmRemove": "Remove authenticator"
+      },
+      "sessions": {
+        "title": "Logged sessions & devices",
+        "description": "Active browsers and devices currently signed in to your account. Revoke any session you don't recognize to sign it out immediately.",
+        "refresh": "Refresh",
+        "loading": "Loading active sessions…",
+        "loadFailed": "Failed to load active sessions",
+        "retry": "Retry",
+        "empty": "No active sessions found.",
+        "deviceTitle": "{browser} on {os}",
+        "thisDevice": "This device",
+        "mfaVerified": "2FA verified",
+        "ipLabel": "IP: {ip}",
+        "ipUnavailable": "IP unavailable",
+        "lastActive": "Last active {time}",
+        "signedIn": "Signed in {time}",
+        "revoke": "Revoke access",
+        "revokedToast": "Session access revoked",
+        "revokeFailed": "Failed to revoke session access",
+        "revokeConfirmTitle": "Revoke device access?",
+        "revokeCurrentDesc": "This will revoke your current browser session and sign you out immediately.",
+        "revokeOtherDesc": "Revoke access for {device}? That session will be signed out and must sign in again with 2-step verification.",
+        "revokeConfirmBtn": "Revoke access",
+        "signOutOthers": "Sign out {count} other {count, plural, =1 {device} other {devices}}",
+        "signOutOthersTitle": "Sign out all other devices?",
+        "signOutOthersDesc": "This will immediately revoke {count} other active {count, plural, =1 {session} other {sessions}} while keeping this device signed in.",
+        "signOutOthersConfirm": "Sign out other devices",
+        "revokedOthersToast": "Signed out {count} other {count, plural, =1 {device} other {devices}}"
+      }
     },
     "browserNotifications": {
       "title": "Browser notifications",
@@ -2321,7 +2375,49 @@
     "backToSignIn": "Back to sign in",
     "successTitle": "Password updated",
     "successDesc": "You’re signed in with your new password.",
-    "continueToDashboard": "Continue to dashboard"
+    "continueToDashboard": "Continue to dashboard",
+    "mfaTitle": "Verify your identity",
+    "mfaDesc": "Enter the 6-digit code from your authenticator app before choosing a new password."
+  },
+  "MfaPage": {
+    "setup": {
+      "title": "Set up 2-step authentication",
+      "description": "Two-step verification is required to access your account. Connect an authenticator app below to continue.",
+      "signOut": "Sign out and use another account"
+    },
+    "enroll": {
+      "preparing": "Preparing authenticator setup…",
+      "enrollFailed": "Could not start authenticator setup.",
+      "verifyFailed": "Could not verify code. Try again.",
+      "codeInvalid": "Enter a valid 6-digit code from your authenticator app.",
+      "copyFailed": "Could not copy setup key.",
+      "friendlyNameLabel": "Device or app label",
+      "friendlyNamePlaceholder": "e.g. Work phone",
+      "regenerateQr": "Generate new QR code",
+      "scanHint": "Scan this QR code in Google Authenticator, 1Password, or Authy.",
+      "qrAlt": "Two-step authentication QR code",
+      "manualKeyLabel": "Or enter setup key manually",
+      "copied": "Copied",
+      "copy": "Copy",
+      "retry": "Try again",
+      "codeLabel": "6-digit verification code",
+      "cancel": "Cancel",
+      "verifying": "Verifying…",
+      "submit": "Verify & continue"
+    },
+    "verify": {
+      "title": "2-step verification",
+      "description": "Enter the 6-digit code from your authenticator app to access your account.",
+      "loading": "Checking verification methods…",
+      "codeInvalid": "Enter a valid 6-digit verification code.",
+      "verifyFailed": "Verification failed. Please check the code and try again.",
+      "chooseMethod": "Authenticator",
+      "defaultFactorName": "Authenticator {index}",
+      "codeLabel": "Authentication code",
+      "verifying": "Verifying…",
+      "submit": "Verify & continue",
+      "signOutOtherAccount": "Sign out and switch account"
+    }
   },
   "JoinPage": {
     "fail": {
@@ -2602,6 +2698,7 @@
       "internal": "Internal server error",
       "loadContext": "Could not load account context",
       "notLinked": "Profile is not linked to an account",
+      "mfaRequired": "Two-factor authentication verification is required",
       "requiresRole": "This action requires the ''{min}'' role or higher",
       "roleNames": {
         "owner": "owner",
@@ -2822,6 +2919,13 @@
         "nameTooLong": "Name must be {max} characters or fewer",
         "scopesInvalid": "'scopes' must be an array of known scope strings",
         "createFailed": "Failed to create API key"
+      },
+      "sessions": {
+        "loadFailed": "Failed to load active sessions",
+        "revokeFailed": "Failed to revoke session access",
+        "currentUnknown": "Could not identify the current session",
+        "invalidId": "Invalid session identifier",
+        "notFound": "Session not found or already revoked"
       },
       "invitations": {
         "revokeFailed": "Failed to revoke invitation",

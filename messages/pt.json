@@ -1630,7 +1630,8 @@
       "fieldsCount": "{count} {count, plural, =1 {campo personalizado} other {campos personalizados}}",
       "appearance": "modo {mode} · destaque {theme}",
       "yourAccount": "Sua conta",
-      "loading": "Carregando…"
+      "loading": "Carregando…",
+      "twoFactorRequired": "Verificação em 2 etapas obrigatória"
     },
     "members": {
       "title": "Membros da equipe",
@@ -2078,7 +2079,60 @@
     },
     "security": {
       "title": "Login e segurança",
-      "description": "Altere sua senha e saia dos seus dispositivos. Isso mantém sua conta segura."
+      "description": "Gerencie a verificação obrigatória em duas etapas, altere sua senha e revise ou revogue dispositivos conectados.",
+      "twoFactor": {
+        "title": "Verificação em duas etapas",
+        "requiredBadge": "Obrigatória",
+        "description": "Um código do aplicativo autenticador é obrigatório sempre que você entrar para acessar sua conta.",
+        "addAuthenticator": "Adicionar autenticador",
+        "loading": "Carregando autenticadores…",
+        "retry": "Tentar novamente",
+        "noneFound": "Nenhum aplicativo autenticador verificado foi encontrado.",
+        "defaultName": "Autenticador {index}",
+        "activeBadge": "Ativo",
+        "addedOn": "Adicionado em {date}",
+        "remove": "Remover",
+        "lastFactorHint": "É obrigatório manter pelo menos um aplicativo autenticador verificado para proteger sua conta. Adicione um novo antes de remover este.",
+        "multiFactorHint": "Qualquer aplicativo autenticador verificado listado acima pode ser usado ao entrar.",
+        "enrollTitle": "Adicionar aplicativo autenticador",
+        "enrollDesc": "Escaneie este código QR no Google Authenticator, 1Password ou Authy e digite o código de 6 dígitos para ativá-lo.",
+        "backupDefaultName": "Autenticador {index}",
+        "addedToast": "Aplicativo autenticador adicionado",
+        "removedToast": "Aplicativo autenticador removido",
+        "removeFailed": "Falha ao remover o aplicativo autenticador",
+        "removeTitle": "Remover autenticador?",
+        "removeDesc": "Remover \"{name}\" da sua conta? Você não poderá mais usar códigos desse aplicativo para entrar.",
+        "cancel": "Cancelar",
+        "confirmRemove": "Remover autenticador"
+      },
+      "sessions": {
+        "title": "Sessões e dispositivos conectados",
+        "description": "Navegadores e dispositivos com sessão ativa na sua conta. Revogue qualquer sessão desconhecida para desconectá-la imediatamente.",
+        "refresh": "Atualizar",
+        "loading": "Carregando sessões ativas…",
+        "loadFailed": "Falha ao carregar as sessões ativas",
+        "retry": "Tentar novamente",
+        "empty": "Nenhuma sessão ativa encontrada.",
+        "deviceTitle": "{browser} em {os}",
+        "thisDevice": "Este dispositivo",
+        "mfaVerified": "2FA verificado",
+        "ipLabel": "IP: {ip}",
+        "ipUnavailable": "IP indisponível",
+        "lastActive": "Última atividade {time}",
+        "signedIn": "Conectado em {time}",
+        "revoke": "Revogar acesso",
+        "revokedToast": "Acesso da sessão revogado",
+        "revokeFailed": "Falha ao revogar o acesso da sessão",
+        "revokeConfirmTitle": "Revogar acesso do dispositivo?",
+        "revokeCurrentDesc": "Isso revocará a sessão atual deste navegador e desconectará você imediatamente.",
+        "revokeOtherDesc": "Revogar o acesso de {device}? Essa sessão será encerrada e precisará entrar novamente com verificação em duas etapas.",
+        "revokeConfirmBtn": "Revogar acesso",
+        "signOutOthers": "Desconectar {count} {count, plural, =1 {outro dispositivo} other {outros dispositivos}}",
+        "signOutOthersTitle": "Desconectar todos os outros dispositivos?",
+        "signOutOthersDesc": "Isso revogará imediatamente {count} {count, plural, =1 {outra sessão ativa} other {outras sessões ativas}}, mantendo este dispositivo conectado.",
+        "signOutOthersConfirm": "Desconectar outros dispositivos",
+        "revokedOthersToast": "{count} {count, plural, =1 {outro dispositivo desconectado} other {outros dispositivos desconectados}}"
+      }
     },
     "browserNotifications": {
       "title": "Notificações do navegador",
@@ -2321,7 +2375,49 @@
     "backToSignIn": "Voltar ao login",
     "successTitle": "Senha atualizada",
     "successDesc": "Você está conectado com a nova senha.",
-    "continueToDashboard": "Ir para o painel"
+    "continueToDashboard": "Ir para o painel",
+    "mfaTitle": "Confirme sua identidade",
+    "mfaDesc": "Digite o código de 6 dígitos do seu aplicativo autenticador antes de escolher uma nova senha."
+  },
+  "MfaPage": {
+    "setup": {
+      "title": "Configurar autenticação em 2 etapas",
+      "description": "A verificação em duas etapas é obrigatória para acessar sua conta. Conecte um aplicativo autenticador abaixo para continuar.",
+      "signOut": "Sair e usar outra conta"
+    },
+    "enroll": {
+      "preparing": "Preparando configuração do autenticador…",
+      "enrollFailed": "Não foi possível iniciar a configuração do autenticador.",
+      "verifyFailed": "Não foi possível verificar o código. Tente novamente.",
+      "codeInvalid": "Digite um código válido de 6 dígitos do seu autenticador.",
+      "copyFailed": "Não foi possível copiar a chave de configuração.",
+      "friendlyNameLabel": "Nome do dispositivo ou app",
+      "friendlyNamePlaceholder": "ex.: Celular de trabalho",
+      "regenerateQr": "Gerar novo código QR",
+      "scanHint": "Escaneie este código QR no Google Authenticator, 1Password ou Authy.",
+      "qrAlt": "Código QR da verificação em duas etapas",
+      "manualKeyLabel": "Ou insira a chave manualmente",
+      "copied": "Copiada",
+      "copy": "Copiar",
+      "retry": "Tentar novamente",
+      "codeLabel": "Código de verificação de 6 dígitos",
+      "cancel": "Cancelar",
+      "verifying": "Verificando…",
+      "submit": "Verificar e continuar"
+    },
+    "verify": {
+      "title": "Verificação em 2 etapas",
+      "description": "Digite o código de 6 dígitos do seu aplicativo autenticador para acessar sua conta.",
+      "loading": "Verificando métodos disponíveis…",
+      "codeInvalid": "Digite um código de verificação válido de 6 dígitos.",
+      "verifyFailed": "Falha na verificação. Confira o código e tente novamente.",
+      "chooseMethod": "Autenticador",
+      "defaultFactorName": "Autenticador {index}",
+      "codeLabel": "Código de autenticação",
+      "verifying": "Verificando…",
+      "submit": "Verificar e continuar",
+      "signOutOtherAccount": "Sair e trocar de conta"
+    }
   },
   "JoinPage": {
     "fail": {
@@ -2602,6 +2698,7 @@
       "internal": "Erro interno do servidor",
       "loadContext": "Não foi possível carregar os dados da conta",
       "notLinked": "O perfil não está vinculado a uma conta",
+      "mfaRequired": "A verificação em duas etapas é obrigatória",
       "requiresRole": "Esta ação requer a função {min} ou superior",
       "roleNames": {
         "owner": "Proprietário",
@@ -2822,6 +2919,13 @@
         "nameTooLong": "O nome deve ter no máximo {max} caracteres",
         "scopesInvalid": "Os escopos devem ser uma lista de escopos válidos",
         "createFailed": "Falha ao criar a chave de API"
+      },
+      "sessions": {
+        "loadFailed": "Falha ao carregar as sessões ativas",
+        "revokeFailed": "Falha ao revogar o acesso da sessão",
+        "currentUnknown": "Não foi possível identificar a sessão atual",
+        "invalidId": "Identificador de sessão inválido",
+        "notFound": "Sessão não encontrada ou já revogada"
       },
       "invitations": {
         "revokeFailed": "Falha ao revogar o convite",

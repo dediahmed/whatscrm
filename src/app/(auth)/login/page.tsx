@@ -16,6 +16,12 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { MessageSquare, UsersRound } from "lucide-react";
+import {
+  buildMfaRedirectPath,
+  getMfaStatus,
+  MFA_SETUP_PATH,
+  MFA_VERIFY_PATH,
+} from "@/lib/auth/mfa";
 
 // `useSearchParams` opts the component out of static prerendering
 // unless it sits under a Suspense boundary. We split the form into
@@ -58,7 +64,7 @@ function LoginPageInner() {
     setError(null);
     setLoading(true);
 
-    const { error } = await supabase.auth.signInWithPassword({
+    const { data: signInData, error } = await supabase.auth.signInWithPassword({
       email,
       password,
     });
@@ -69,17 +75,24 @@ function LoginPageInner() {
       return;
     }
 
-    // Full-page navigation (not router.push) so the browser issues a
-    // fresh top-level request that carries the just-written Supabase
-    // auth cookies to the middleware gating /dashboard. A soft
-    // client-side navigation can reach the protected route before the
-    // server observes the new session, so the middleware bounces it
-    // back to /login — which looks like the page "just refreshing"
-    // instead of signing in (issue #365). Mirrors the deliberate full
-    // reload the invite-accept flow already uses in join/[token].
+    const { data: aalData } =
+      await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    const { hasVerifiedFactor, isAal2 } = getMfaStatus(
+      signInData?.user,
+      aalData,
+    );
+
     const destination = inviteToken
       ? `/join/${encodeURIComponent(inviteToken)}`
       : "/dashboard";
+    if (!isAal2) {
+      window.location.href = buildMfaRedirectPath(
+        hasVerifiedFactor ? MFA_VERIFY_PATH : MFA_SETUP_PATH,
+        destination,
+      );
+      return;
+    }
+
     window.location.href = destination;
   };
 

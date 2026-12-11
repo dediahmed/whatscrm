@@ -19,8 +19,9 @@ interface BuilderCall {
 }
 
 function makeClient(opts: {
-  user: { id: string } | null;
+  user: { id: string; factors?: Array<{ status: string }> } | null;
   userErr?: unknown;
+  aal?: { currentLevel: string | null; nextLevel: string | null };
   byTable: Record<string, { data: unknown; error: unknown }>;
 }) {
   const calls: BuilderCall[] = [];
@@ -55,6 +56,13 @@ function makeClient(opts: {
             data: { user: opts.user },
             error: opts.userErr ?? null,
           }),
+        mfa: {
+          getAuthenticatorAssuranceLevel: () =>
+            Promise.resolve({
+              data: opts.aal ?? { currentLevel: "aal2", nextLevel: "aal2" },
+              error: null,
+            }),
+        },
       },
       from,
     },
@@ -172,5 +180,17 @@ describe("getCurrentAccount", () => {
     await expect(getCurrentAccount()).rejects.toThrow(
       "Profile is not linked to an account",
     );
+  });
+
+  it("rejects a session that has not completed 2-step authentication (aal1)", async () => {
+    const { client } = makeClient({
+      user: { id: "user-1", factors: [{ status: "verified" }] },
+      aal: { currentLevel: "aal1", nextLevel: "aal2" },
+      byTable: {},
+    });
+    createClient.mockReturnValue(client);
+    const err = await getCurrentAccount().catch((e) => e);
+    expect(err).toBeInstanceOf(ForbiddenError);
+    expect(err.message).toBe("Two-factor authentication verification is required");
   });
 });

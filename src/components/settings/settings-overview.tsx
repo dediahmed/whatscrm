@@ -211,6 +211,15 @@ export function SettingsOverview({
             })}`,
     },
     {
+      section: 'security',
+      loading: false,
+      subtitle: (
+        <>
+          <StatusDot tone="ok" /> {t('twoFactorRequired')}
+        </>
+      ),
+    },
+    {
       section: 'appearance',
       loading: false,
       subtitle: t('appearance', { mode: tAppearance(`modes.${mode}`), theme: themeName }),

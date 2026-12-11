@@ -3,11 +3,12 @@
 import { PasswordForm } from './password-form';
 import { SessionsCard } from './sessions-card';
 import { SettingsPanelHead } from './settings-panel-head';
+import { TwoFactorCard } from './two-factor-card';
 import { useTranslations } from 'next-intl';
 
 /**
- * "Login & security" section — groups the former Profile-tab password
- * and active-sessions cards into their own dedicated home.
+ * "Login & security" section — groups mandatory two-step verification,
+ * password change, and logged-in devices & session revocation.
  */
 export function SecurityPanel() {
   const t = useTranslations('Settings.security');
@@ -18,6 +19,7 @@ export function SecurityPanel() {
         description={t('description')}
       />
       <div className="space-y-4">
+        <TwoFactorCard />
         <PasswordForm />
         <SessionsCard />
       </div>

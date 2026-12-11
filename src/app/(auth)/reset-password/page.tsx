@@ -29,9 +29,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { CheckCircle, KeyRound, Loader2, MailX } from "lucide-react";
+import { CheckCircle, KeyRound, Loader2, MailX, ShieldCheck } from "lucide-react";
+import { MfaVerifyForm } from "@/components/auth/mfa-verify-form";
+import { getMfaStatus } from "@/lib/auth/mfa";
 
-type Status = "checking" | "ready" | "expired" | "done";
+type Status = "checking" | "mfa" | "ready" | "expired" | "done";
 
 export default function ResetPasswordPage() {
   const t = useTranslations("ResetPasswordPage");
@@ -47,9 +49,24 @@ export default function ResetPasswordPage() {
     let cancelled = false;
     // The callback wrote the session cookies server-side; the browser
     // client reads them here. No user → the link didn't yield a session.
-    supabase.auth.getUser().then(({ data: { user }, error: userErr }) => {
-      if (!cancelled) setStatus(!userErr && user ? "ready" : "expired");
-    });
+    // Users with MFA enrolled must upgrade the recovery session to AAL2
+    // before Supabase permits updateUser({ password }).
+    (async () => {
+      const {
+        data: { user },
+        error: userErr,
+      } = await supabase.auth.getUser();
+      if (cancelled) return;
+      if (userErr || !user) {
+        setStatus("expired");
+        return;
+      }
+      const { data: aalData } =
+        await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (cancelled) return;
+      const { hasVerifiedFactor, isAal2 } = getMfaStatus(user, aalData);
+      setStatus(hasVerifiedFactor && !isAal2 ? "mfa" : "ready");
+    })();
     return () => {
       cancelled = true;
     };
@@ -120,6 +137,29 @@ export default function ResetPasswordPage() {
                 {t("backToSignIn")}
               </Button>
             </Link>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (status === "mfa") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background px-4">
+        <Card className="w-full max-w-md border-border bg-card">
+          <CardHeader className="items-center text-center">
+            <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
+              <ShieldCheck className="h-6 w-6 text-primary" />
+            </div>
+            <CardTitle className="text-xl text-foreground">
+              {t("mfaTitle")}
+            </CardTitle>
+            <CardDescription className="text-muted-foreground">
+              {t("mfaDesc")}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <MfaVerifyForm onVerified={() => setStatus("ready")} />
           </CardContent>
         </Card>
       </div>

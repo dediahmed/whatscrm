@@ -29,6 +29,7 @@ import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { createClient } from "@/lib/supabase/server";
+import { getMfaStatus } from "./mfa";
 import { hasMinRole, isAccountRole, type AccountRole } from "./roles";
 import { getT } from "@/lib/i18n/translate";
 
@@ -115,6 +116,15 @@ export async function getCurrentAccount(): Promise<AccountContext> {
   } = await supabase.auth.getUser();
   if (userErr || !user) {
     throw new UnauthorizedError();
+  }
+
+  if (supabase.auth.mfa?.getAuthenticatorAssuranceLevel) {
+    const { data: aalData, error: aalErr } =
+      await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    const { isAal2 } = getMfaStatus(user, aalErr ? null : aalData);
+    if (!isAal2) {
+      throw new ForbiddenError(t("mfaRequired"));
+    }
   }
 
   const { data, error } = await supabase

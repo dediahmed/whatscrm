@@ -163,6 +163,30 @@ BEGIN
     RAISE EXCEPTION 'anon can execute dashboard_overview — migration 059 grants are wrong';
   END IF;
 
+  IF EXISTS (
+    SELECT 1
+    FROM unnest(ARRAY[
+      'public.list_user_sessions(uuid)',
+      'public.revoke_user_session(uuid,uuid)',
+      'public.revoke_other_user_sessions(uuid,uuid)'
+    ]::regprocedure[]) AS f(fn)
+    WHERE has_function_privilege('anon', f.fn, 'EXECUTE')
+       OR has_function_privilege('authenticated', f.fn, 'EXECUTE')
+       OR NOT has_function_privilege('service_role', f.fn, 'EXECUTE')
+  ) THEN
+    RAISE EXCEPTION 'session management RPC grants are wrong — migration 061 did not apply';
+  END IF;
+
+  IF (
+    SELECT COUNT(*) FROM pg_policies
+    WHERE schemaname = 'public'
+      AND policyname = 'Require AAL2 authentication'
+      AND permissive = 'RESTRICTIVE'
+      AND tablename IN ('accounts', 'profiles')
+  ) <> 2 THEN
+    RAISE EXCEPTION 'Require AAL2 authentication restrictive policies are missing — migration 061 did not apply';
+  END IF;
+
   RAISE NOTICE 'schema verification passed';
 END
 $$;
