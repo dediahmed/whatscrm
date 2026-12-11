@@ -8,12 +8,21 @@ import {
   isGoogleOAuthConfigured,
 } from "@/lib/integrations/google-sheets-client";
 import { encrypt } from "@/lib/whatsapp/encryption";
+import {
+  checkRateLimit,
+  rateLimitResponse,
+  RATE_LIMITS,
+} from "@/lib/rate-limit";
 
 export const OAUTH_STATE_COOKIE = "wacrm_gs_oauth_state";
+export const GOOGLE_OAUTH_STATE_AAD = "google-sheets-oauth-state";
 
 export async function GET(request: Request) {
   try {
     const ctx = await requireRole("admin");
+
+    const limit = checkRateLimit(`admin:gsAuth:${ctx.userId}`, RATE_LIMITS.adminAction);
+    if (!limit.success) return rateLimitResponse(limit);
 
     if (!isGoogleOAuthConfigured()) {
       return NextResponse.redirect(
@@ -29,6 +38,7 @@ export async function GET(request: Request) {
         accountId: ctx.accountId,
         iat: Date.now(),
       }),
+      GOOGLE_OAUTH_STATE_AAD,
     );
 
     const redirectUri = getGoogleRedirectUri(request);

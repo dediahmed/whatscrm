@@ -70,6 +70,7 @@ async function resolveTargetPipelineAndStages(
   accountId: string,
   userId: string,
   preferredPipelineId: string | null,
+  canCreatePipeline: boolean,
 ): Promise<{
   pipelineId: string;
   openStageId: string;
@@ -99,6 +100,11 @@ async function resolveTargetPipelineAndStages(
   }
 
   if (!pipelineId) {
+    if (!canCreatePipeline) {
+      throw new Error(
+        "No pipeline configured for synced orders. Ask an admin to create or select a pipeline.",
+      );
+    }
     const { data: created, error: pipeErr } = await db
       .from("pipelines")
       .insert({ account_id: accountId, user_id: userId, name: "Orders" })
@@ -117,36 +123,43 @@ async function resolveTargetPipelineAndStages(
     .order("position", { ascending: true });
 
   let stages = (existingStages ?? []) as StageChoice[];
-  if (stages.length === 0) {
-    const { data: seeded, error: seedErr } = await db
-      .from("pipeline_stages")
-      .insert([
-        {
-          pipeline_id: pipelineId,
-          name: "New Order",
-          color: "#3b82f6",
-          position: 0,
-        },
-        {
-          pipeline_id: pipelineId,
-          name: "Processing",
-          color: "#eab308",
-          position: 1,
-        },
-        {
-          pipeline_id: pipelineId,
-          name: "Completed",
-          color: "#22c55e",
-          position: 2,
-        },
-      ])
-      .select("id, name, position")
-      .order("position", { ascending: true });
-    if (seedErr || !seeded || seeded.length === 0) {
-      throw new Error("Could not initialize pipeline stages for synced orders");
+    if (stages.length === 0 && !canCreatePipeline) {
+      throw new Error(
+        "Target pipeline has no stages. Ask an admin to configure pipeline stages before syncing.",
+      );
     }
-    stages = seeded as StageChoice[];
-  }
+    let stagesList = stages;
+    if (stagesList.length === 0) {
+      const { data: seeded, error: seedErr } = await db
+        .from("pipeline_stages")
+        .insert([
+          {
+            pipeline_id: pipelineId,
+            name: "New Order",
+            color: "#3b82f6",
+            position: 0,
+          },
+          {
+            pipeline_id: pipelineId,
+            name: "Processing",
+            color: "#eab308",
+            position: 1,
+          },
+          {
+            pipeline_id: pipelineId,
+            name: "Completed",
+            color: "#22c55e",
+            position: 2,
+          },
+        ])
+        .select("id, name, position")
+        .order("position", { ascending: true });
+      if (seedErr || !seeded || seeded.length === 0) {
+        throw new Error("Could not initialize pipeline stages for synced orders");
+      }
+      stagesList = seeded as StageChoice[];
+    }
+    stages = stagesList;
 
   const openStageId = stages[0].id;
   const wonCandidate = stages.find((s) =>
@@ -408,7 +421,13 @@ export async function syncGoogleSheetContactsAndOrders(
 
   if (uniqueOrderRows.size > 0) {
     const { pipelineId: targetPipelineId, openStageId, wonStageId } =
-      await resolveTargetPipelineAndStages(db, accountId, userId, pipelineId);
+      await resolveTargetPipelineAndStages(
+        db,
+        accountId,
+        userId,
+        pipelineId,
+        canCreateTags,
+      );
 
     const existingDeals = await fetchAllPages<ExistingDealRow>((from, to) =>
       db

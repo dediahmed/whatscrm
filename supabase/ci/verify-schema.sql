@@ -200,6 +200,36 @@ BEGIN
     RAISE EXCEPTION 'google_sheets_integrations must not be readable directly by anon/authenticated';
   END IF;
 
+  IF has_table_privilege('anon', 'public.ai_configs', 'SELECT')
+     OR has_table_privilege('authenticated', 'public.ai_configs', 'SELECT')
+     OR has_table_privilege('anon', 'public.webhook_endpoints', 'SELECT')
+     OR has_table_privilege('authenticated', 'public.webhook_endpoints', 'SELECT')
+     OR has_table_privilege('anon', 'public.whatsapp_config', 'SELECT')
+     OR has_table_privilege('authenticated', 'public.whatsapp_config', 'SELECT')
+     OR has_table_privilege('anon', 'public.api_keys', 'SELECT')
+     OR has_table_privilege('authenticated', 'public.api_keys', 'SELECT') THEN
+    RAISE EXCEPTION 'secret-bearing tables must not be readable directly by anon/authenticated — migration 063 did not apply';
+  END IF;
+
+  IF has_function_privilege('anon', 'public.peek_invitation(text)', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.peek_invitation(text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'peek_invitation must be service_role only — migration 063 did not apply';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'storage' AND tablename = 'objects'
+      AND policyname = 'Require AAL2 authentication'
+      AND permissive = 'RESTRICTIVE'
+  ) THEN
+    RAISE EXCEPTION 'storage.objects Require AAL2 authentication restrictive policy is missing — migration 063 did not apply';
+  END IF;
+
+  IF pg_get_functiondef('public.dashboard_overview(integer,text)'::regprocedure) NOT LIKE '%aal2%'
+     OR pg_get_functiondef('public.transfer_account_ownership(uuid)'::regprocedure) NOT LIKE '%aal2%' THEN
+    RAISE EXCEPTION 'SECURITY DEFINER RPCs must enforce AAL2 — migration 063 did not apply';
+  END IF;
+
   RAISE NOTICE 'schema verification passed';
 END
 $$;

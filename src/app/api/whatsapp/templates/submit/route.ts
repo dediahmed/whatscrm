@@ -7,6 +7,7 @@ import {
   toErrorResponse,
 } from '@/lib/auth/account'
 import { decrypt } from '@/lib/whatsapp/encryption'
+import { secretDb } from '@/lib/supabase/secret-client'
 import { submitMessageTemplate } from '@/lib/whatsapp/meta-api'
 import {
   validateTemplatePayload,
@@ -188,7 +189,7 @@ export async function POST(request: Request) {
       metaTemplateId = `dry-run-${crypto.randomUUID()}`
       metaStatus = 'PENDING'
     } else {
-      const { data: config, error: configError } = await supabase
+      const { data: config, error: configError } = await secretDb(supabase)
         .from('whatsapp_config')
         .select('*')
         .eq('account_id', accountId)
@@ -275,12 +276,10 @@ export async function POST(request: Request) {
     )
 
     if (saveErr) {
-      // The submit succeeded on Meta's side but we failed to persist
-      // locally. That's a data-drift state — surface the meta_template_id
-      // so the user can recover via "Sync from Meta".
+      console.error('Error saving submitted template:', saveErr)
       return NextResponse.json(
         {
-          error: t('templates.submittedSaveFailed', { message: saveErr.message }),
+          error: t('templates.submitFailed'),
           meta_template_id: metaTemplateId,
         },
         { status: 500 },
@@ -293,10 +292,6 @@ export async function POST(request: Request) {
       dry_run: dryRun,
     })
   } catch (error) {
-    // Auth failures map to 401/403. Handled before the generic branch
-    // below, which surfaces `error.message` as a 500 — reporting "you
-    // aren't an admin" as a template submission failure would send the
-    // user chasing the wrong problem.
     if (
       error instanceof UnauthorizedError ||
       error instanceof ForbiddenError
@@ -305,10 +300,7 @@ export async function POST(request: Request) {
     }
     console.error('Error submitting template:', error)
     return NextResponse.json(
-      {
-        error:
-          error instanceof Error ? error.message : t('templates.submitFailed'),
-      },
+      { error: t('templates.submitFailed') },
       { status: 500 },
     )
   }

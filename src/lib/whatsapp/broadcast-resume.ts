@@ -17,6 +17,7 @@
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { secretDb } from '@/lib/supabase/secret-client';
 
 import { BroadcastError, type BroadcastPlan } from '@/lib/whatsapp/broadcast-core';
 import { DELIVERY_LOCK_STALE_MS } from '@/lib/whatsapp/broadcast-delivery-lease';
@@ -225,7 +226,7 @@ export async function planBroadcastResume(
     );
   }
 
-  const { data: config, error: configError } = await db
+  const { data: config, error: configError } = await secretDb(db)
     .from('whatsapp_config')
     .select('*')
     .eq('account_id', accountId)

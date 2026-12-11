@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { decrypt } from '@/lib/whatsapp/encryption'
+import { secretDb } from '@/lib/supabase/secret-client'
 import type { AiConfig } from './types'
 
 interface AiConfigRow {
@@ -35,7 +36,7 @@ export async function loadAiConfig(
   opts: { requireActive?: boolean } = {},
 ): Promise<AiConfig | null> {
   const { requireActive = true } = opts
-  const { data, error } = await db
+  const { data, error } = await secretDb(db)
     .from('ai_configs')
     .select(CONFIG_COLUMNS)
     .eq('account_id', accountId)
@@ -59,7 +60,9 @@ export async function loadAiConfig(
   let embeddingsApiKey: string | null = null
   if (row.embeddings_api_key) {
     try {
-      embeddingsApiKey = decrypt(row.embeddings_api_key)
+      embeddingsApiKey = decrypt(row.embeddings_api_key, {
+        aad: `ai-embeddings-key:${accountId}`,
+      })
     } catch {
       // Not silent — a rotated/mismatched ENCRYPTION_KEY here means
       // semantic search quietly stops working, so leave a breadcrumb.
@@ -74,7 +77,7 @@ export async function loadAiConfig(
     provider: row.provider,
     model: row.model,
     baseUrl: row.base_url,
-    apiKey: decrypt(row.api_key),
+    apiKey: decrypt(row.api_key, { aad: `ai-config-key:${accountId}` }),
     systemPrompt: row.system_prompt,
     isActive: row.is_active,
     autoReplyEnabled: row.auto_reply_enabled,
@@ -99,14 +102,17 @@ export async function loadEmbeddingsKey(
   db: SupabaseClient,
   accountId: string,
 ): Promise<{ key: string | null; corrupt: boolean }> {
-  const { data, error } = await db
+  const { data, error } = await secretDb(db)
     .from('ai_configs')
     .select('embeddings_api_key')
     .eq('account_id', accountId)
     .maybeSingle()
   if (error || !data?.embeddings_api_key) return { key: null, corrupt: false }
   try {
-    return { key: decrypt(data.embeddings_api_key), corrupt: false }
+    return {
+      key: decrypt(data.embeddings_api_key, { aad: `ai-embeddings-key:${accountId}` }),
+      corrupt: false,
+    }
   } catch {
     console.error(
       `[ai config] embeddings key for account ${accountId} could not be decrypted — check ENCRYPTION_KEY.`,

@@ -116,23 +116,25 @@ export function SettingsOverview({
       setCountsLoading(false);
     })();
 
-    // WhatsApp connection status — slower, independent.
+    // WhatsApp connection status — uses /api/whatsapp/health (works for all roles).
     (async () => {
       setWhatsappLoading(true);
-      const [row, health] = await Promise.allSettled([
-        supabase
-          .from('whatsapp_config')
-          .select('phone_number_id')
-          .eq('account_id', acctId)
-          .maybeSingle(),
-        fetch('/api/whatsapp/config', { cache: 'no-store' }).then((r) => r.json()),
-      ]);
-      if (cancelled) return;
-      setWhatsapp({
-        configured: row.status === 'fulfilled' && !!row.value.data?.phone_number_id,
-        connected: health.status === 'fulfilled' && !!health.value?.connected,
-      });
-      setWhatsappLoading(false);
+      try {
+        const res = await fetch('/api/whatsapp/health', { cache: 'no-store' });
+        const payload = await res.json();
+        if (cancelled) return;
+        const isConnected = payload?.state === 'connected';
+        setWhatsapp({
+          configured: payload?.state !== 'disconnected',
+          connected: isConnected,
+        });
+      } catch {
+        if (!cancelled) {
+          setWhatsapp({ configured: false, connected: false });
+        }
+      } finally {
+        if (!cancelled) setWhatsappLoading(false);
+      }
     })();
 
     return () => {

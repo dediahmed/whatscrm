@@ -36,7 +36,10 @@ export async function POST(
     .eq('id', id)
     .eq('account_id', accountId)
     .maybeSingle()
-  if (origErr) return NextResponse.json({ error: origErr.message }, { status: 500 })
+  if (origErr) {
+    console.error('[automations/[id]/duplicate POST] fetch error:', origErr)
+    return NextResponse.json({ error: t('automations.copyFailed') }, { status: 500 })
+  }
   if (!original) return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
 
   const { data: copy, error: copyErr } = await admin
@@ -57,7 +60,8 @@ export async function POST(
     .select()
     .single()
   if (copyErr || !copy) {
-    return NextResponse.json({ error: copyErr?.message ?? t('automations.copyFailed') }, { status: 500 })
+    console.error('[automations/[id]/duplicate POST] copy error:', copyErr)
+    return NextResponse.json({ error: t('automations.copyFailed') }, { status: 500 })
   }
 
   const { data: steps } = await admin
@@ -86,7 +90,10 @@ export async function POST(
       position: row.position,
     }))
     const { error: insErr } = await admin.from('automation_steps').insert(rows)
-    if (insErr) return NextResponse.json({ error: insErr.message }, { status: 500 })
+    if (insErr) {
+      console.error('[automations/[id]/duplicate POST] steps error:', insErr)
+      return NextResponse.json({ error: t('automations.copyFailed') }, { status: 500 })
+    }
   }
 
   return NextResponse.json({ automation: copy }, { status: 201 })

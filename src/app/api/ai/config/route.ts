@@ -6,6 +6,7 @@ import {
 } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption'
+import { secretDb } from '@/lib/supabase/secret-client'
 import { validateAiCredentials } from '@/lib/ai/validate'
 import { embedTexts } from '@/lib/ai/embeddings'
 import { AiError, type AiProvider } from '@/lib/ai/types'
@@ -30,7 +31,7 @@ export async function GET() {
   try {
     const { supabase, accountId } = await getCurrentAccount()
 
-    const { data, error } = await supabase
+    const { data, error } = await secretDb(supabase)
       .from('ai_configs')
       // `api_key` is selected only to derive `has_key` — it is stripped
       // out below and never returned to the client.
@@ -94,7 +95,7 @@ export async function POST(request: Request) {
 
     const systemPrompt =
       typeof body.system_prompt === 'string' && body.system_prompt.trim()
-        ? body.system_prompt.trim()
+        ? body.system_prompt.trim().slice(0, 10_000)
         : null
     const isActive = body.is_active === true
     const autoReplyEnabled = body.auto_reply_enabled === true
@@ -134,7 +135,8 @@ export async function POST(request: Request) {
     const clearEmbeddingsKey = body.embeddings_api_key === null
 
     // Reuse the stored key when the form didn't send a fresh one.
-    const { data: existing } = await supabase
+    const configDb = secretDb(supabase)
+    const { data: existing } = await configDb
       .from('ai_configs')
       .select('id, provider, model, base_url, api_key')
       .eq('account_id', accountId)
@@ -160,7 +162,7 @@ export async function POST(request: Request) {
       apiKeyPlain = rawKey
     } else if (existing?.api_key && canReuseStoredAiKey(existing, provider, baseUrl)) {
       try {
-        apiKeyPlain = decrypt(existing.api_key)
+        apiKeyPlain = decrypt(existing.api_key, { aad: `ai-config-key:${accountId}` })
       } catch {
         return bad(t('ai.storedKeyReenter'))
       }
@@ -222,7 +224,7 @@ export async function POST(request: Request) {
       }
     }
 
-    const encryptedKey = rawKey ? encrypt(rawKey) : null
+    const encryptedKey = rawKey ? encrypt(rawKey, `ai-config-key:${accountId}`) : null
     const shared: Record<string, unknown> = {
       provider,
       model,
@@ -236,13 +238,13 @@ export async function POST(request: Request) {
     // so a partial save (e.g. flipping a toggle) doesn't wipe it.
     if (handoffProvided) shared.handoff_agent_id = handoffAgentId
     if (rawEmbeddingsKey) {
-      shared.embeddings_api_key = encrypt(rawEmbeddingsKey)
+      shared.embeddings_api_key = encrypt(rawEmbeddingsKey, `ai-embeddings-key:${accountId}`)
     } else if (clearEmbeddingsKey) {
       shared.embeddings_api_key = null
     }
 
     if (existing) {
-      const { error: upErr } = await supabase
+      const { error: upErr } = await configDb
         .from('ai_configs')
         .update(encryptedKey ? { ...shared, api_key: encryptedKey } : shared)
         .eq('account_id', accountId)
@@ -254,7 +256,7 @@ export async function POST(request: Request) {
         )
       }
     } else {
-      const { error: insErr } = await supabase.from('ai_configs').insert({
+      const { error: insErr } = await configDb.from('ai_configs').insert({
         account_id: accountId,
         created_by: userId,
         api_key: encryptedKey, // guaranteed non-null: rawKey required when no existing row
@@ -284,7 +286,7 @@ export async function POST(request: Request) {
 export async function DELETE() {
   try {
     const { supabase, accountId } = await requireRole('admin')
-    const { error } = await supabase
+    const { error } = await secretDb(supabase)
       .from('ai_configs')
       .delete()
       .eq('account_id', accountId)

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { decrypt } from '@/lib/whatsapp/encryption'
+import { secretDb } from '@/lib/supabase/secret-client'
 import { validateAiCredentials } from '@/lib/ai/validate'
 import { AiError, type AiProvider } from '@/lib/ai/types'
 import { normalizeOpenAiCompatibleBaseUrl } from '@/lib/ai/providers/openai-compatible'
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
     const rawKey = typeof body.api_key === 'string' ? body.api_key.trim() : ''
     let apiKeyPlain = rawKey
     if (!apiKeyPlain || provider === 'openai_compatible') {
-      const { data } = await supabase
+      const { data } = await secretDb(supabase)
         .from('ai_configs')
         .select('api_key, provider, base_url')
         .eq('account_id', accountId)
@@ -80,7 +81,7 @@ export async function POST(request: Request) {
         )
       }
       try {
-        apiKeyPlain = decrypt(existing.api_key)
+        apiKeyPlain = decrypt(existing.api_key, { aad: `ai-config-key:${accountId}` })
       } catch {
         return NextResponse.json(
           { error: t('ai.storedKeyReenter') },

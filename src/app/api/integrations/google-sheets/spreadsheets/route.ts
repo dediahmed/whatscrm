@@ -9,10 +9,18 @@ import {
   type GoogleSheetsIntegrationRow,
 } from "@/lib/integrations/google-sheets-client";
 import { extractSpreadsheetId } from "@/lib/integrations/google-sheets-parser";
+import {
+  checkRateLimit,
+  rateLimitResponse,
+  RATE_LIMITS,
+} from "@/lib/rate-limit";
 
 export async function GET(request: Request) {
   try {
     const ctx = await requireRole("admin");
+
+    const limit = checkRateLimit(`admin:gsList:${ctx.userId}`, RATE_LIMITS.adminAction);
+    if (!limit.success) return rateLimitResponse(limit);
     const db = supabaseAdmin();
 
     const { data: integration, error } = await db
@@ -56,11 +64,9 @@ export async function GET(request: Request) {
     ) {
       return toErrorResponse(err);
     }
+    console.error("[GET /api/integrations/google-sheets/spreadsheets]", err);
     return NextResponse.json(
-      {
-        error:
-          err instanceof Error ? err.message : "Failed to load Google Sheets",
-      },
+      { error: "Failed to load Google Sheets" },
       { status: 500 },
     );
   }

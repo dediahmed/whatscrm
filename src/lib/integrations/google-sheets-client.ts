@@ -50,6 +50,9 @@ function getGoogleClientCredentials(): {
   return { clientId, clientSecret };
 }
 
+const GOOGLE_API_TIMEOUT_MS = 15_000;
+const SAFE_HOST_RE = /^[a-z0-9.-]+(?::\d{1,5})?$/i;
+
 export function getGoogleRedirectUri(request: Request): string {
   const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim();
   if (configured) {
@@ -63,13 +66,17 @@ export function getGoogleRedirectUri(request: Request): string {
     .get("x-forwarded-host")
     ?.split(",")[0]
     ?.trim();
-  const forwardedProto =
-    request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
-  if (forwardedHost) {
+  const rawProto = request.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim()
+    ?.toLowerCase();
+  const forwardedProto = rawProto === "http" ? "http" : "https";
+  if (forwardedHost && SAFE_HOST_RE.test(forwardedHost)) {
     return `${forwardedProto}://${forwardedHost}${GOOGLE_SHEETS_CALLBACK_PATH}`;
   }
   const host = request.headers.get("host")?.trim();
-  if (host) {
+  if (host && SAFE_HOST_RE.test(host)) {
     const proto = host.startsWith("localhost") ? "http" : "https";
     return `${proto}://${host}${GOOGLE_SHEETS_CALLBACK_PATH}`;
   }
@@ -114,6 +121,7 @@ export async function exchangeGoogleCode(opts: {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: body.toString(),
+    signal: AbortSignal.timeout(GOOGLE_API_TIMEOUT_MS),
   });
 
   const json = (await res.json().catch(() => ({}))) as {
@@ -151,6 +159,7 @@ export async function refreshGoogleAccessToken(refreshToken: string): Promise<{
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: body.toString(),
+    signal: AbortSignal.timeout(GOOGLE_API_TIMEOUT_MS),
   });
 
   const json = (await res.json().catch(() => ({}))) as {
@@ -216,6 +225,7 @@ export async function fetchGoogleUserEmail(
 ): Promise<string | null> {
   const res = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
     headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(GOOGLE_API_TIMEOUT_MS),
   });
   if (!res.ok) return null;
   const json = (await res.json().catch(() => ({}))) as { email?: string };
@@ -242,6 +252,7 @@ export async function listGoogleSpreadsheets(
 
   const res = await fetch(url.toString(), {
     headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(GOOGLE_API_TIMEOUT_MS),
   });
 
   const json = (await res.json().catch(() => ({}))) as {
@@ -276,6 +287,7 @@ export async function fetchSpreadsheetMeta(
 
   const res = await fetch(url.toString(), {
     headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(GOOGLE_API_TIMEOUT_MS),
   });
   const json = (await res.json().catch(() => ({}))) as {
     spreadsheetId?: string;
@@ -302,12 +314,26 @@ export async function fetchSpreadsheetMeta(
   };
 }
 
+export async function revokeGoogleToken(token: string): Promise<void> {
+  if (!token) return;
+  try {
+    await fetch("https://oauth2.googleapis.com/revoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token }).toString(),
+      signal: AbortSignal.timeout(GOOGLE_API_TIMEOUT_MS),
+    });
+  } catch {
+    // Best-effort revocation when disconnecting.
+  }
+}
+
 export async function fetchSheetValues(
   accessToken: string,
   spreadsheetId: string,
   sheetName: string,
 ): Promise<unknown[][]> {
-  const escapedTab = `'${sheetName.replace(/'/g, "''")}'!A1:ZZ5000`;
+  const escapedTab = `'${sheetName.replace(/'/g, "''")}'!A1:Z2000`;
   const url = new URL(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(escapedTab)}`,
   );
@@ -315,6 +341,7 @@ export async function fetchSheetValues(
 
   const res = await fetch(url.toString(), {
     headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(GOOGLE_API_TIMEOUT_MS),
   });
   const json = (await res.json().catch(() => ({}))) as {
     values?: unknown[][];

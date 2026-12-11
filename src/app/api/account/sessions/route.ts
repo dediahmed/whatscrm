@@ -20,6 +20,10 @@ const t = getT("Api");
 export async function GET() {
   try {
     const ctx = await getCurrentAccount();
+
+    const limit = checkRateLimit(`sessions:list:${ctx.userId}`, RATE_LIMITS.adminAction);
+    if (!limit.success) return rateLimitResponse(limit);
+
     const currentSessionId = await getCurrentSessionId(
       ctx.supabase as unknown as Parameters<typeof getCurrentSessionId>[0],
     );

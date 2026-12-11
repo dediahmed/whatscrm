@@ -34,6 +34,8 @@ const uid = () =>
     : Math.random().toString(36).slice(2) + Date.now().toString(36)
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const MAX_AUTOMATION_STEPS = 100
+export const MAX_STEP_DEPTH = 10
 
 export async function replaceSteps(
   automationId: string,
@@ -47,7 +49,7 @@ export async function replaceSteps(
   if (loadErr) return loadErr.message
   const existingIds = new Set(((existing ?? []) as { id: string }[]).map((r) => r.id))
 
-  const rows = flattenSteps(automationId, input ?? [])
+  const rows = flattenSteps(automationId, input ?? [], existingIds)
   const kept = rows.filter((r) => existingIds.has(r.id))
   const added = rows.filter((r) => !existingIds.has(r.id))
 
@@ -86,7 +88,14 @@ export async function insertSteps(
   return error?.message ?? null
 }
 
-export function flattenSteps(automationId: string, input: BuilderStepInput[]): InsertRow[] {
+export function flattenSteps(
+  automationId: string,
+  input: BuilderStepInput[],
+  allowedExistingIds?: Set<string>,
+): InsertRow[] {
+  if (!Array.isArray(input) || input.length > MAX_AUTOMATION_STEPS) {
+    throw new Error(`Too many automation steps (max ${MAX_AUTOMATION_STEPS})`)
+  }
   const looksFlat = input.some(
     (s) => s.branch !== undefined || s.parent_index !== undefined,
   )
@@ -98,10 +107,21 @@ export function flattenSteps(automationId: string, input: BuilderStepInput[]): I
     steps: BuilderStepInput[],
     parentId: string | null,
     branch: 'yes' | 'no' | null,
+    depth: number,
   ) {
+    if (depth > MAX_STEP_DEPTH) {
+      throw new Error(`Condition nesting exceeds max depth (${MAX_STEP_DEPTH})`)
+    }
     steps.forEach((s, idx) => {
-      const id =
-        s.id && UUID_PATTERN.test(s.id) && !usedIds.has(s.id) ? s.id : uid()
+      if (rows.length >= MAX_AUTOMATION_STEPS) {
+        throw new Error(`Too many automation steps (max ${MAX_AUTOMATION_STEPS})`)
+      }
+      const canKeepId =
+        typeof s.id === 'string' &&
+        UUID_PATTERN.test(s.id) &&
+        !usedIds.has(s.id) &&
+        (!allowedExistingIds || allowedExistingIds.has(s.id))
+      const id = canKeepId ? s.id! : uid()
       usedIds.add(id)
       rows.push({
         id,
@@ -113,12 +133,12 @@ export function flattenSteps(automationId: string, input: BuilderStepInput[]): I
         position: idx,
       })
       if (s.step_type === 'condition' && s.branches) {
-        if (s.branches.yes) walk(s.branches.yes, id, 'yes')
-        if (s.branches.no) walk(s.branches.no, id, 'no')
+        if (s.branches.yes) walk(s.branches.yes, id, 'yes', depth + 1)
+        if (s.branches.no) walk(s.branches.no, id, 'no', depth + 1)
       }
     })
   }
-  walk(tree, null, null)
+  walk(tree, null, null, 0)
   return rows
 }
 
@@ -128,14 +148,40 @@ function seedsToTree(seeds: BuilderStepInput[]): BuilderStepInput[] {
     branches: { yes: [], no: [] },
   }))
   const roots: BuilderStepInput[] = []
+  const parentOf = new Map<number, number>()
   nodes.forEach((n, i) => {
     const seed = seeds[i]
     if (seed.parent_index == null) {
       roots.push(n)
     } else {
-      const parent = nodes[seed.parent_index]
+      const parentIdx = seed.parent_index
+      if (
+        typeof parentIdx !== 'number' ||
+        !Number.isInteger(parentIdx) ||
+        parentIdx < 0 ||
+        parentIdx >= nodes.length ||
+        parentIdx === i
+      ) {
+        throw new Error(`Invalid step parent_index at index ${i}`)
+      }
+      // Reject cycles by walking ancestor chain.
+      let cursor: number | undefined = parentIdx
+      const seen = new Set<number>([i])
+      while (cursor !== undefined) {
+        if (seen.has(cursor)) {
+          throw new Error(`Cycle detected in step tree at index ${i}`)
+        }
+        seen.add(cursor)
+        cursor = parentOf.get(cursor)
+      }
+      parentOf.set(i, parentIdx)
+
+      const bucket = seed.branch ?? 'yes'
+      if (bucket !== 'yes' && bucket !== 'no') {
+        throw new Error(`Invalid step branch at index ${i}`)
+      }
+      const parent = nodes[parentIdx]
       parent.branches = parent.branches ?? { yes: [], no: [] }
-      const bucket = (seed.branch ?? 'yes') as 'yes' | 'no'
       ;(parent.branches[bucket] ??= []).push(n)
     }
   })

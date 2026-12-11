@@ -66,7 +66,8 @@ export function buildMediaPath(
   // one — a bare name like "README" has no extension and falls back to
   // "bin" rather than becoming "readme".
   const hasExt = /\.[^.]+$/.test(fileName);
-  const ext = hasExt ? fileName.split(".").pop()!.toLowerCase() : "bin";
+  const rawExt = hasExt ? fileName.split(".").pop()!.toLowerCase() : "";
+  const ext = /^[a-z0-9]{1,10}$/.test(rawExt) ? rawExt : "bin";
   const safeBase =
     fileName
       .replace(/\.[^.]+$/, "")

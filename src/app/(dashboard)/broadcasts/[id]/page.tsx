@@ -137,7 +137,11 @@ const RECIPIENTS_PAGE_SIZE = 50;
  * commas/newlines/quotes round-trip cleanly.
  */
 function toCsv(rows: string[][]): string {
-  const escape = (v: string) => `"${v.replace(/"/g, '""')}"`;
+  const escape = (v: string) => {
+    const isPurePhone = /^\+[0-9]{6,15}$/.test(v.trim());
+    const safe = !isPurePhone && /^[\t\r\n]*[=+\-@]/.test(v) ? `'${v}` : v;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
   return rows.map((r) => r.map(escape).join(',')).join('\n');
 }
 

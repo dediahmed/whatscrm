@@ -32,6 +32,7 @@ import {
   RATE_LIMITS,
 } from '@/lib/rate-limit';
 import { getT } from '@/lib/i18n/translate';
+import { secretDb } from '@/lib/supabase/secret-client';
 
 const t = getT('Api');
 
@@ -51,7 +52,7 @@ export async function GET() {
     // resolved account context.
     const ctx = await getCurrentAccount();
 
-    const { data, error } = await ctx.supabase
+    const { data, error } = await secretDb(ctx.supabase)
       .from('api_keys')
       .select(SAFE_COLUMNS)
       .eq('account_id', ctx.accountId)
@@ -126,7 +127,7 @@ export async function POST(request: Request) {
 
     const { plaintext, hash, prefix } = generateApiKey();
 
-    const { data, error } = await ctx.supabase
+    const { data, error } = await secretDb(ctx.supabase)
       .from('api_keys')
       .insert({
         account_id: ctx.accountId,

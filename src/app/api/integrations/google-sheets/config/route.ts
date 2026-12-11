@@ -5,13 +5,23 @@ import { supabaseAdmin } from "@/lib/flows/admin-client";
 import {
   ensureValidGoogleAccessToken,
   fetchSpreadsheetMeta,
+  revokeGoogleToken,
   type GoogleSheetsIntegrationRow,
 } from "@/lib/integrations/google-sheets-client";
 import { extractSpreadsheetId } from "@/lib/integrations/google-sheets-parser";
+import { decrypt } from "@/lib/whatsapp/encryption";
+import {
+  checkRateLimit,
+  rateLimitResponse,
+  RATE_LIMITS,
+} from "@/lib/rate-limit";
 
 export async function PATCH(request: Request) {
   try {
     const ctx = await requireRole("admin");
+
+    const limit = checkRateLimit(`admin:gsConfig:${ctx.userId}`, RATE_LIMITS.adminAction);
+    if (!limit.success) return rateLimitResponse(limit);
     const body = (await request.json().catch(() => ({}))) as {
       spreadsheetInput?: string;
       sheetName?: string;
@@ -96,13 +106,9 @@ export async function PATCH(request: Request) {
     ) {
       return toErrorResponse(err);
     }
+    console.error("[PATCH /api/integrations/google-sheets/config] unexpected:", err);
     return NextResponse.json(
-      {
-        error:
-          err instanceof Error
-            ? err.message
-            : "Failed to save Google Sheets configuration",
-      },
+      { error: "Failed to save Google Sheets configuration" },
       { status: 400 },
     );
   }
@@ -111,7 +117,18 @@ export async function PATCH(request: Request) {
 export async function DELETE() {
   try {
     const ctx = await requireRole("admin");
-    const { error } = await supabaseAdmin()
+
+    const limit = checkRateLimit(`admin:gsDisconnect:${ctx.userId}`, RATE_LIMITS.adminAction);
+    if (!limit.success) return rateLimitResponse(limit);
+
+    const db = supabaseAdmin();
+    const { data: existing } = await db
+      .from("google_sheets_integrations")
+      .select("refresh_token_encrypted, access_token_encrypted")
+      .eq("account_id", ctx.accountId)
+      .maybeSingle();
+
+    const { error } = await db
       .from("google_sheets_integrations")
       .delete()
       .eq("account_id", ctx.accountId);
@@ -122,6 +139,16 @@ export async function DELETE() {
         { error: "Failed to disconnect Google Sheets" },
         { status: 500 },
       );
+    }
+
+    const tokenCipher =
+      existing?.refresh_token_encrypted ?? existing?.access_token_encrypted;
+    if (tokenCipher) {
+      try {
+        await revokeGoogleToken(decrypt(tokenCipher));
+      } catch {
+        // Ignore undecryptable tokens when disconnecting.
+      }
     }
 
     return NextResponse.json({ success: true });

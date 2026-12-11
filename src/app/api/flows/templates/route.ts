@@ -1,9 +1,6 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account'
 import { listFlowTemplates } from '@/lib/flows/templates'
-import { getT } from '@/lib/i18n/translate'
-
-const t = getT('Api')
 
 /**
  * GET /api/flows/templates
@@ -13,15 +10,13 @@ const t = getT('Api')
  * without bundling the full template payloads client-side. Bodies
  * are fetched only on actual clone via POST /api/flows.
  *
- * Available to any signed-in user. Flows is in soft-GA.
+ * Available to any signed-in account member. Flows is in soft-GA.
  */
 export async function GET() {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) {
-    return NextResponse.json({ error: t('common.unauthorized') }, { status: 401 })
+  try {
+    await getCurrentAccount()
+  } catch (err) {
+    return toErrorResponse(err)
   }
   // Shallow shape so the client gallery doesn't have to know about
   // the full node tree.

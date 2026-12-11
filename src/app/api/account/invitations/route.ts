@@ -94,6 +94,12 @@ function isHostAllowed(
   return allowList.includes(hostname.toLowerCase());
 }
 
+const SAFE_HOST_RE = /^[a-z0-9.-]+(?::\d{1,5})?$/i;
+
+function normalizeProto(raw: string | undefined): "http" | "https" {
+  return raw?.toLowerCase() === "http" ? "http" : "https";
+}
+
 function getBaseUrl(request: Request): string {
   const explicit = process.env.NEXT_PUBLIC_SITE_URL?.trim();
   if (explicit) return explicit.replace(/\/+$/, "");
@@ -103,19 +109,24 @@ function getBaseUrl(request: Request): string {
     .get("x-forwarded-host")
     ?.split(",")[0]
     ?.trim();
-  const forwardedProto = request.headers
-    .get("x-forwarded-proto")
-    ?.split(",")[0]
-    ?.trim();
-  if (forwardedHost && isHostAllowed(forwardedHost, allowList)) {
-    return `${forwardedProto || "https"}://${forwardedHost}`;
+  const forwardedProto = normalizeProto(
+    request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim(),
+  );
+  if (
+    forwardedHost &&
+    SAFE_HOST_RE.test(forwardedHost) &&
+    isHostAllowed(forwardedHost, allowList)
+  ) {
+    return `${forwardedProto}://${forwardedHost}`;
   }
 
   const host = request.headers.get("host")?.trim();
-  if (host && isHostAllowed(host, allowList)) {
+  if (host && SAFE_HOST_RE.test(host) && isHostAllowed(host, allowList)) {
     // The protocol on `request.url` is whatever the framework saw —
     // reliable for bare deployments where no proxy is rewriting it.
-    const reqProto = new URL(request.url).protocol.replace(":", "");
+    const reqProto = normalizeProto(
+      new URL(request.url).protocol.replace(":", ""),
+    );
     return `${reqProto}://${host}`;
   }
 

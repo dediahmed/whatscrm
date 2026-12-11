@@ -61,6 +61,12 @@ export async function PATCH(request: Request, { params }: Params) {
     if (content !== undefined && !content) {
       return NextResponse.json({ error: t('ai.knowledge.contentEmpty') }, { status: 400 })
     }
+    if (content !== undefined && content.length > 100_000) {
+      return NextResponse.json(
+        { error: 'Document content exceeds 100,000 characters' },
+        { status: 400 },
+      )
+    }
 
     const update: Record<string, string> = {}
     if (title !== undefined) update.title = title

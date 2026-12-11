@@ -87,6 +87,8 @@ export interface TemplateWebhookChange {
    * without it an unknown template can only be logged, not stubbed.
    */
   wabaId?: string
+  /** Optional tenant account resolved upstream from `wabaId`. */
+  accountId?: string
 }
 
 /** `body_text` is NOT NULL; the sync route uses '' for a body-less template too. */
@@ -114,6 +116,7 @@ export async function handleTemplateWebhookChange(
         change.value as TemplateStatusUpdateValue,
         supabase,
         change.wabaId,
+        change.accountId,
       )
       return
     case 'message_template_quality_update':
@@ -121,6 +124,7 @@ export async function handleTemplateWebhookChange(
         change.value as TemplateQualityUpdateValue,
         supabase,
         change.wabaId,
+        change.accountId,
       )
       return
     case 'message_template_components_update':
@@ -135,6 +139,7 @@ async function handleStatusUpdate(
   value: TemplateStatusUpdateValue,
   supabase: SupabaseClient,
   wabaId: string | undefined,
+  accountId?: string,
 ): Promise<void> {
   const metaTemplateId =
     value.message_template_id !== undefined
@@ -167,11 +172,13 @@ async function handleStatusUpdate(
     update.submission_error = null
   }
 
-  const { data, error } = await supabase
+  const baseQuery = supabase
     .from('message_templates')
     .update(update)
     .eq('meta_template_id', metaTemplateId)
-    .select('id')
+  const { data, error } = await (
+    accountId ? baseQuery.eq('account_id', accountId) : baseQuery
+  ).select('id')
 
   if (error) {
     console.error(
@@ -189,12 +196,13 @@ async function handleStatusUpdate(
       language: value.message_template_language,
       wabaId,
       fields: update,
-      retryUpdate: () =>
-        supabase
+      retryUpdate: () => {
+        const retryQ = supabase
           .from('message_templates')
           .update(update)
           .eq('meta_template_id', metaTemplateId)
-          .select('id'),
+        return (accountId ? retryQ.eq('account_id', accountId) : retryQ).select('id')
+      },
       supabase,
     })
     return
@@ -210,6 +218,7 @@ async function handleQualityUpdate(
   value: TemplateQualityUpdateValue,
   supabase: SupabaseClient,
   wabaId: string | undefined,
+  accountId?: string,
 ): Promise<void> {
   const metaTemplateId =
     value.message_template_id !== undefined
@@ -230,12 +239,13 @@ async function handleQualityUpdate(
       : null
 
   const update = { quality_score: score }
-  const runUpdate = () =>
-    supabase
+  const runUpdate = () => {
+    const q = supabase
       .from('message_templates')
       .update(update)
       .eq('meta_template_id', metaTemplateId)
-      .select('id')
+    return (accountId ? q.eq('account_id', accountId) : q).select('id')
+  }
 
   const { data, error } = await runUpdate()
 

@@ -25,6 +25,7 @@
 
 import { INTERACTIVE_LIMITS } from "@/lib/whatsapp/meta-api";
 import { getT } from "@/lib/i18n/translate";
+import { isSafeMediaUrl } from "@/lib/media/safe-url";
 import { AUTO_ADVANCING_NODE_TYPES, MAX_AUTO_ADVANCING_CHAIN } from "./types";
 
 const t = getT("Validation.flows");
@@ -379,6 +380,14 @@ function validateNode(
           node_key: node.node_key,
           field: "media_url",
           message: t("sendMediaNeedsFile"),
+        });
+      } else if (!isSafeMediaUrl(cfg.media_url.trim())) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "media_url",
+          message: "Media URL must use https://",
         });
       }
       // Caption cap mirrors Meta's interactive body cap; documented as a

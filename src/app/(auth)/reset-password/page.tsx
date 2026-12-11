@@ -81,7 +81,7 @@ export default function ResetPasswordPage() {
       return;
     }
     // Same floor as /signup.
-    if (password.length < 6) {
+    if (password.length < 8) {
       setError(t("passwordTooShort"));
       return;
     }
@@ -94,6 +94,7 @@ export default function ResetPasswordPage() {
       setError(error.message);
       return;
     }
+    await supabase.auth.signOut({ scope: "others" }).catch(() => {});
     setStatus("done");
   };
 

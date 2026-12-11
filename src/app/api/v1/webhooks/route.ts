@@ -17,6 +17,9 @@ import {
   generateWebhookSecret,
   checkWebhookUrl,
 } from '@/lib/webhooks/endpoints';
+import { isDeliverableUrl } from '@/lib/webhooks/ssrf';
+
+const MAX_WEBHOOK_ENDPOINTS_PER_ACCOUNT = 25;
 
 export async function GET(request: Request) {
   try {
@@ -63,6 +66,30 @@ export async function POST(request: Request) {
       return fail('bad_request', urlCheck.message, 400);
     }
     const url = urlCheck.url;
+
+    if (!(await isDeliverableUrl(url))) {
+      return fail(
+        'bad_request',
+        'Webhook URL must resolve to a publicly routable address',
+        400
+      );
+    }
+
+    const { count: existingCount, error: countError } = await ctx.supabase
+      .from('webhook_endpoints')
+      .select('id', { count: 'exact', head: true })
+      .eq('account_id', ctx.accountId);
+    if (countError) {
+      console.error('[api/v1/webhooks] count error:', countError);
+      return fail('internal', 'Failed to create webhook', 500);
+    }
+    if ((existingCount ?? 0) >= MAX_WEBHOOK_ENDPOINTS_PER_ACCOUNT) {
+      return fail(
+        'bad_request',
+        `Maximum of ${MAX_WEBHOOK_ENDPOINTS_PER_ACCOUNT} webhook endpoints allowed per account`,
+        400
+      );
+    }
 
     const events = normalizeEvents(body.events);
     if (!events) {

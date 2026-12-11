@@ -57,19 +57,23 @@ vi.mock('./admin-client', () => ({
         return chain
       }
       // conversations
+      const selectChain = {
+        eq: () => selectChain,
+        maybeSingle: () =>
+          Promise.resolve({ data: h.state.conv, error: null }),
+      }
       return {
-        select: () => ({
-          eq: () => ({
-            maybeSingle: () =>
-              Promise.resolve({ data: h.state.conv, error: null }),
-          }),
-        }),
+        select: () => selectChain,
         update: (payload: Record<string, unknown>) => {
           h.state.updatePayload = { ...h.state.updatePayload, ...payload }
           const record = { payload, isNull: [] as string[] }
           h.state.updates.push(record)
           const result = Promise.resolve({ error: null })
-          const filter = Object.assign(result, {
+          const filter: Promise<{ error: null }> & {
+            eq: () => typeof filter
+            is: (column: string) => typeof result
+          } = Object.assign(result, {
+            eq: () => filter,
             is: (column: string) => {
               record.isNull.push(column)
               return result

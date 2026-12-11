@@ -6,6 +6,8 @@ import { retrieveKnowledge } from '@/lib/ai/knowledge'
 import { generateReply } from '@/lib/ai/generate'
 import { buildSystemPrompt } from '@/lib/ai/defaults'
 import { latestUserMessage } from '@/lib/ai/query'
+import { logAiUsage } from '@/lib/ai/usage'
+import { secretDb } from '@/lib/supabase/secret-client'
 import { AiError, type ChatMessage } from '@/lib/ai/types'
 import { getT } from '@/lib/i18n/translate'
 
@@ -30,6 +32,8 @@ export async function POST(request: Request) {
 
     const limit = checkRateLimit(`ai-playground:${userId}`, RATE_LIMITS.aiDraft)
     if (!limit.success) return rateLimitResponse(limit)
+    const acctLimit = checkRateLimit(`ai-draft-acct:${accountId}`, RATE_LIMITS.aiDraftAccount)
+    if (!acctLimit.success) return rateLimitResponse(acctLimit)
 
     const body = await request.json().catch(() => null)
     const rawMessages = Array.isArray(body?.messages) ? body.messages : null
@@ -52,6 +56,19 @@ export async function POST(request: Request) {
     if (messages.length === 0) {
       return NextResponse.json(
         { error: t('ai.sendMessageToTest') },
+        { status: 400 },
+      )
+    }
+    if (messages.some((m) => m.content.length > 4_000)) {
+      return NextResponse.json(
+        { error: 'Message exceeds 4,000 characters' },
+        { status: 400 },
+      )
+    }
+    const totalChars = messages.reduce((sum, m) => sum + m.content.length, 0)
+    if (totalChars > 32_000) {
+      return NextResponse.json(
+        { error: 'Conversation exceeds 32,000 characters' },
         { status: 400 },
       )
     }
@@ -87,7 +104,15 @@ export async function POST(request: Request) {
       knowledge,
     })
 
-    const { text, handoff } = await generateReply({ config, systemPrompt, messages })
+    const { text, handoff, usage } = await generateReply({ config, systemPrompt, messages })
+    void logAiUsage(secretDb(supabase), {
+      accountId,
+      conversationId: null,
+      mode: 'draft',
+      provider: config.provider,
+      model: config.model,
+      usage,
+    })
     return NextResponse.json({ reply: text, handoff })
   } catch (err) {
     if (err instanceof AiError) {

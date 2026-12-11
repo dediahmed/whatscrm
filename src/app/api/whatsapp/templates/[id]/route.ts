@@ -6,6 +6,7 @@ import {
   toErrorResponse,
 } from '@/lib/auth/account'
 import { decrypt } from '@/lib/whatsapp/encryption'
+import { secretDb } from '@/lib/supabase/secret-client'
 import {
   deleteMessageTemplate,
   editMessageTemplate,
@@ -145,7 +146,7 @@ export async function PATCH(
     }
 
     if (!isDryRun()) {
-      const { data: config, error: configError } = await supabase
+      const { data: config, error: configError } = await secretDb(supabase)
         .from('whatsapp_config')
         .select('*')
         .eq('account_id', accountId)
@@ -216,10 +217,9 @@ export async function PATCH(
       .single()
 
     if (updErr) {
+      console.error('Error saving edited template:', updErr)
       return NextResponse.json(
-        {
-          error: t('templates.editedSaveFailed', { message: updErr.message }),
-        },
+        { error: t('templates.editFailed') },
         { status: 500 },
       )
     }
@@ -235,10 +235,7 @@ export async function PATCH(
     }
     console.error('Error editing template:', error)
     return NextResponse.json(
-      {
-        error:
-          error instanceof Error ? error.message : t('templates.editFailed'),
-      },
+      { error: t('templates.editFailed') },
       { status: 500 },
     )
   }
@@ -274,7 +271,7 @@ export async function DELETE(
     }
 
     if (existing.meta_template_id && !isDryRun()) {
-      const { data: config, error: configError } = await supabase
+      const { data: config, error: configError } = await secretDb(supabase)
         .from('whatsapp_config')
         .select('*')
         .eq('account_id', accountId)
@@ -305,10 +302,9 @@ export async function DELETE(
       .eq('id', id)
       .eq('account_id', accountId)
     if (delErr) {
+      console.error('Error deleting local template:', delErr)
       return NextResponse.json(
-        {
-          error: t('templates.deletedLocalFailed', { message: delErr.message }),
-        },
+        { error: t('templates.deleteFailed') },
         { status: 500 },
       )
     }
@@ -320,10 +316,7 @@ export async function DELETE(
     }
     console.error('Error deleting template:', error)
     return NextResponse.json(
-      {
-        error:
-          error instanceof Error ? error.message : t('templates.deleteFailed'),
-      },
+      { error: t('templates.deleteFailed') },
       { status: 500 },
     )
   }

@@ -47,6 +47,7 @@ interface Entry {
 }
 
 const buckets = new Map<string, Entry>();
+const MAX_BUCKETS = 10_000;
 
 // Opportunistic cleanup. Running a sweep on every call would be
 // quadratic; running it 1-in-N lets the Map self-drain without a
@@ -75,6 +76,14 @@ export function checkRateLimit(
   const entry = buckets.get(key);
 
   if (!entry || entry.resetAt <= now) {
+    if (!entry && buckets.size >= MAX_BUCKETS) {
+      sweepExpired(now);
+      while (buckets.size >= MAX_BUCKETS) {
+        const oldestKey = buckets.keys().next().value;
+        if (oldestKey === undefined) break;
+        buckets.delete(oldestKey);
+      }
+    }
     buckets.set(key, { count: 1, resetAt: now + windowMs });
     return { success: true, remaining: limit - 1, reset: now + windowMs, limit };
   }
@@ -97,6 +106,10 @@ export function checkRateLimit(
  * draft-ietf-httpapi-ratelimit-headers). Callers just `return` this.
  */
 export function getClientIp(request: Request): string {
+  const vercelIp = request.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim();
+  if (vercelIp) return vercelIp;
+  const cfIp = request.headers.get('cf-connecting-ip')?.trim();
+  if (cfIp) return cfIp;
   const realIp = request.headers.get('x-real-ip')?.trim();
   if (realIp) return realIp;
   const forwardedFor = request.headers.get('x-forwarded-for');

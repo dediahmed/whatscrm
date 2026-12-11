@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const h = vi.hoisted(() => ({
   user: { id: 'user-1' } as { id: string } | null,
   accountId: 'acc-1' as string | null,
+  ownsMedia: true,
   downloadContentType: 'image/jpeg',
   metaMimeType: 'image/jpeg',
   rateLimitOk: true,
@@ -18,26 +19,49 @@ vi.mock('next/server', () => ({
   },
 }))
 
-vi.mock('@/lib/supabase/server', () => ({
-  createClient: async () => ({
-    auth: {
-      getUser: async () => ({ data: { user: h.user }, error: null }),
-    },
-    from(table: string) {
-      const chain = {
-        select: () => chain,
-        eq: () => chain,
-        maybeSingle: async () => ({
-          data: table === 'profiles' && h.accountId ? { account_id: h.accountId } : null,
-        }),
-        single: async () => ({
-          data: table === 'whatsapp_config' ? { access_token: 'enc-token' } : null,
-          error: null,
-        }),
-      }
-      return chain
-    },
-  }),
+vi.mock('@/lib/auth/account', () => ({
+  getCurrentAccount: async () => {
+    if (!h.user) {
+      const err = new Error('Unauthorized')
+      err.name = 'UnauthorizedError'
+      throw err
+    }
+    if (!h.accountId) {
+      const err = new Error('Profile not linked')
+      err.name = 'ForbiddenError'
+      throw err
+    }
+    return {
+      userId: h.user.id,
+      accountId: h.accountId,
+      role: 'agent',
+      supabase: {
+        from(table: string) {
+          const chain = {
+            select: () => chain,
+            eq: () => chain,
+            limit: () => chain,
+            maybeSingle: async () => ({
+              data:
+                table === 'messages' && h.ownsMedia
+                  ? { id: 'msg-1' }
+                  : null,
+            }),
+            single: async () => ({
+              data: table === 'whatsapp_config' ? { access_token: 'enc-token' } : null,
+              error: null,
+            }),
+          }
+          return chain
+        },
+      },
+    }
+  },
+  toErrorResponse: (err: unknown) =>
+    new Response(
+      JSON.stringify({ error: err instanceof Error ? err.message : 'Error' }),
+      { status: err instanceof Error && err.name === 'UnauthorizedError' ? 401 : 403 },
+    ),
 }))
 
 vi.mock('@/lib/whatsapp/encryption', () => ({
@@ -73,6 +97,7 @@ function call(mediaId = '1234567890') {
 beforeEach(() => {
   h.user = { id: 'user-1' }
   h.accountId = 'acc-1'
+  h.ownsMedia = true
   h.downloadContentType = 'image/jpeg'
   h.metaMimeType = 'image/jpeg'
   h.rateLimitOk = true
@@ -129,5 +154,16 @@ describe('GET /api/whatsapp/media/[mediaId]', () => {
     h.accountId = null
     const res = await call()
     expect(res.status).toBe(403)
+  })
+
+  it('rejects an invalid non-numeric mediaId with 400', async () => {
+    const res = await call('not-digits!')
+    expect(res.status).toBe(400)
+  })
+
+  it('returns 404 when the mediaId does not belong to the caller account', async () => {
+    h.ownsMedia = false
+    const res = await call()
+    expect(res.status).toBe(404)
   })
 })

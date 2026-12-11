@@ -164,10 +164,15 @@ function isReservedIPv6(b: number[]): boolean {
   }
 
   if (b[0] === 0xfe && (b[1] & 0xc0) === 0x80) return true; // fe80::/10 link-local
+  if (b[0] === 0xfe && (b[1] & 0xc0) === 0xc0) return true; // fec0::/10 deprecated site-local
   if ((b[0] & 0xfe) === 0xfc) return true; // fc00::/7 ULA
   if (b[0] === 0xff) return true; // ff00::/8 multicast
   // 100::/64 discard-only.
   if (b[0] === 0x01 && b.slice(1, 8).every((x) => x === 0)) return true;
+  // 2001:2::/48 benchmarking.
+  if (b[0] === 0x20 && b[1] === 0x01 && b[2] === 0x00 && b[3] === 0x02 && b[4] === 0x00 && b[5] === 0x00) {
+    return true;
+  }
 
   return false;
 }
@@ -223,7 +228,9 @@ export async function isDeliverableUrl(
 ): Promise<boolean> {
   let host: string;
   try {
-    host = new URL(rawUrl).hostname.replace(/^\[|\]$/g, '');
+    const u = new URL(rawUrl);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+    host = u.hostname.replace(/^\[|\]$/g, '');
   } catch {
     return false;
   }

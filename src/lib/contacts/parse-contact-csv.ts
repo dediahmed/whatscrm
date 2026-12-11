@@ -44,9 +44,23 @@ export interface ParseContactCsvResult {
   hasTagsColumn: boolean;
   /** True when the CSV header includes a `company` column. */
   hasCompanyColumn: boolean;
+  /** Non-empty when input size or row count exceeds safe limits. */
+  error?: string;
 }
 
+export const MAX_CSV_BYTES = 5 * 1024 * 1024;
+export const MAX_CSV_ROWS = 10_000;
+
 export function parseContactCsv(text: string): ParseContactCsvResult {
+  if (new TextEncoder().encode(text).length > MAX_CSV_BYTES) {
+    return {
+      rows: [],
+      hasPhoneColumn: false,
+      hasTagsColumn: false,
+      hasCompanyColumn: false,
+      error: 'CSV file exceeds 5 MB limit',
+    };
+  }
   const lines = text.trim().split(/\r?\n/);
   if (lines.length < 2) {
     return {
@@ -54,6 +68,15 @@ export function parseContactCsv(text: string): ParseContactCsvResult {
       hasPhoneColumn: false,
       hasTagsColumn: false,
       hasCompanyColumn: false,
+    };
+  }
+  if (lines.length - 1 > MAX_CSV_ROWS) {
+    return {
+      rows: [],
+      hasPhoneColumn: false,
+      hasTagsColumn: false,
+      hasCompanyColumn: false,
+      error: `CSV exceeds ${MAX_CSV_ROWS.toLocaleString()} rows limit`,
     };
   }
 

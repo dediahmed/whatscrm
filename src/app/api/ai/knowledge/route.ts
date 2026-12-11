@@ -59,6 +59,12 @@ export async function POST(request: Request) {
         { status: 400 },
       )
     }
+    if (content.length > 100_000) {
+      return NextResponse.json(
+        { error: 'Document content exceeds 100,000 characters' },
+        { status: 400 },
+      )
+    }
 
     const { data: doc, error } = await supabase
       .from('ai_knowledge_documents')

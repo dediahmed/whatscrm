@@ -69,7 +69,7 @@ export async function middleware(request: NextRequest) {
   }
 
   if (!user && pathname.startsWith('/api/whatsapp/') &&
-      !pathname.includes('/webhook')) {
+      pathname !== '/api/whatsapp/webhook') {
     return withRefreshedCookies(
       NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     )
@@ -114,6 +114,7 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
+    '/api/:path*',
     '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 }

@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
 import { validateFlowForActivation } from '@/lib/flows/validate'
@@ -31,18 +30,14 @@ export async function POST(
   // flows_update policy requires `agent`, but the service-role client
   // below bypasses RLS, so enforce the role here (a viewer passes the
   // membership-only ownership check).
+  let supabase
+  let accountId: string
   try {
-    await requireRole('agent')
+    const ctx = await requireRole('agent')
+    supabase = ctx.supabase
+    accountId = ctx.accountId
   } catch (err) {
     return toErrorResponse(err)
-  }
-
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) {
-    return NextResponse.json({ error: t('common.unauthorized') }, { status: 401 })
   }
 
   const body = (await request.json().catch(() => null)) as
@@ -56,11 +51,12 @@ export async function POST(
     )
   }
 
-  // Ownership via RLS — caller's client.
+  // Ownership via RLS + account_id — caller's client.
   const { data: existing } = await supabase
     .from('flows')
     .select('id')
     .eq('id', id)
+    .eq('account_id', accountId)
     .maybeSingle()
   if (!existing) {
     return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
@@ -75,6 +71,7 @@ export async function POST(
         .from('flows')
         .select('name, trigger_type, trigger_config, entry_node_id')
         .eq('id', id)
+        .eq('account_id', accountId)
         .maybeSingle(),
       admin
         .from('flow_nodes')
@@ -113,10 +110,12 @@ export async function POST(
     .from('flows')
     .update({ status, updated_at: new Date().toISOString() })
     .eq('id', id)
+    .eq('account_id', accountId)
     .select()
     .maybeSingle()
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    console.error('[flows/[id]/activate POST] error:', error)
+    return NextResponse.json({ error: 'Failed to update flow status' }, { status: 500 })
   }
 
   if (status !== 'active') {
@@ -128,6 +127,7 @@ export async function POST(
         end_reason: `flow_${status}`,
       })
       .eq('flow_id', id)
+      .eq('account_id', accountId)
       .eq('status', 'active')
     if (runsErr) {
       console.error('[flows] cancel active runs failed:', runsErr.message)

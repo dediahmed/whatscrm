@@ -15,6 +15,7 @@ export interface RecipientStatusEvent {
   status: string;
   occurredAt: string;
   failure: RecipientStatusFailure | null;
+  accountId?: string;
 }
 
 export type RecipientStatusOutcome = 'updated' | 'skipped' | 'error';
@@ -39,6 +40,34 @@ export async function applyBroadcastRecipientStatus(
   if (event.status === 'delivered') update.delivered_at = event.occurredAt;
   if (event.status === 'read') update.read_at = event.occurredAt;
   if (event.failure) update.error_message = failureMessage(event.failure);
+
+  if (event.accountId) {
+    const { data: scopedRows, error: lookupError } = await db
+      .from('broadcast_recipients')
+      .select('id, broadcasts!inner(account_id)')
+      .eq('whatsapp_message_id', event.whatsappMessageId)
+      .eq('broadcasts.account_id', event.accountId);
+
+    if (lookupError) {
+      console.error('Error scoping broadcast recipient status:', lookupError);
+      return 'error';
+    }
+    const matchingIds = (scopedRows ?? []).map((r: { id: string }) => r.id);
+    if (matchingIds.length === 0) return 'skipped';
+
+    const { data, error } = await db
+      .from('broadcast_recipients')
+      .update(update)
+      .in('id', matchingIds)
+      .in('status', predecessors)
+      .select('id');
+
+    if (error) {
+      console.error('Error updating broadcast recipient status:', error);
+      return 'error';
+    }
+    return data && data.length > 0 ? 'updated' : 'skipped';
+  }
 
   const { data, error } = await db
     .from('broadcast_recipients')

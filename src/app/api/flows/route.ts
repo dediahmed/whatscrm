@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
 import { getFlowTemplate } from '@/lib/flows/templates'
 import { getT } from '@/lib/i18n/translate'
@@ -17,67 +16,37 @@ const t = getT('Api')
  * routes themselves are open.
  */
 
-async function requireUser(): Promise<
-  | { ok: true; userId: string; supabase: Awaited<ReturnType<typeof createClient>> }
-  | { ok: false; status: number; body: { error: string } }
-> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) {
-    return { ok: false, status: 401, body: { error: t('common.unauthorized') } }
-  }
-  return { ok: true, userId: user.id, supabase }
-}
-
 export async function GET() {
-  const guard = await requireUser()
-  if (!guard.ok) {
-    return NextResponse.json(guard.body, { status: guard.status })
-  }
-  const { supabase } = guard
+  try {
+    const { supabase, accountId } = await getCurrentAccount()
 
-  const { data, error } = await supabase
-    .from('flows')
-    .select('*')
-    .order('created_at', { ascending: false })
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    const { data, error } = await supabase
+      .from('flows')
+      .select('*')
+      .eq('account_id', accountId)
+      .order('created_at', { ascending: false })
+    if (error) {
+      console.error('[flows GET] error:', error)
+      return NextResponse.json({ error: 'Failed to load flows' }, { status: 500 })
+    }
+    return NextResponse.json({ flows: data ?? [] })
+  } catch (err) {
+    return toErrorResponse(err)
   }
-  return NextResponse.json({ flows: data ?? [] })
 }
 
 export async function POST(request: Request) {
   // Creating a flow is a write — the RLS flows_insert policy requires
   // `agent`, but this route inserts via the service-role client which
   // bypasses RLS, so the role must be enforced here.
+  let userId: string
+  let accountId: string
   try {
-    await requireRole('agent')
+    const ctx = await requireRole('agent')
+    userId = ctx.userId
+    accountId = ctx.accountId
   } catch (err) {
     return toErrorResponse(err)
-  }
-
-  const guard = await requireUser()
-  if (!guard.ok) {
-    return NextResponse.json(guard.body, { status: guard.status })
-  }
-  const { userId, supabase } = guard
-
-  // Resolve the caller's account_id — `flows.account_id` is NOT NULL
-  // post-017, so an INSERT without it trips the not-null constraint
-  // even though the admin client below bypasses RLS.
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('account_id')
-    .eq('user_id', userId)
-    .single()
-  const accountId = profile?.account_id as string | undefined
-  if (!accountId) {
-    return NextResponse.json(
-      { error: t('common.profileNotLinked') },
-      { status: 403 },
-    )
   }
 
   const body = (await request.json().catch(() => null)) as
@@ -125,8 +94,9 @@ export async function POST(request: Request) {
       .select()
       .single()
     if (flowErr || !flow) {
+      console.error('[flows POST] template flow insert error:', flowErr)
       return NextResponse.json(
-        { error: flowErr?.message ?? t('flows.insertFailed') },
+        { error: t('flows.insertFailed') },
         { status: 500 },
       )
     }
@@ -143,9 +113,10 @@ export async function POST(request: Request) {
         // Roll back the parent flow so a half-cloned template doesn't
         // sit as an empty draft. CASCADE on flow_id removes the
         // (probably zero) nodes too.
-        await admin.from('flows').delete().eq('id', flow.id)
+        console.error('[flows POST] template nodes insert error:', nodesErr)
+        await admin.from('flows').delete().eq('id', flow.id).eq('account_id', accountId)
         return NextResponse.json(
-          { error: nodesErr.message },
+          { error: t('flows.insertFailed') },
           { status: 500 },
         )
       }
@@ -173,8 +144,9 @@ export async function POST(request: Request) {
     .select()
     .single()
   if (error || !data) {
+    console.error('[flows POST] insert error:', error)
     return NextResponse.json(
-      { error: error?.message ?? t('common.insertFailed') },
+      { error: t('common.insertFailed') },
       { status: 500 },
     )
   }

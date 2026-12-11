@@ -85,6 +85,7 @@ export async function dispatchInboundToAiReply(
       .from('conversations')
       .select('assigned_agent_id, ai_autoreply_disabled, ai_reply_count')
       .eq('id', conversationId)
+      .eq('account_id', accountId)
       .maybeSingle()
     if (convErr || !conv) return
     if (conv.assigned_agent_id) return // a human owns this thread
@@ -172,6 +173,7 @@ export async function dispatchInboundToAiReply(
         .from('conversations')
         .update({ ai_autoreply_disabled: true, ai_handoff_summary: summary })
         .eq('id', conversationId)
+        .eq('account_id', accountId)
       // Only set the assignee when a target is configured AND the thread
       // isn't already owned — never stomp an existing human assignment.
       if (config.handoffAgentId) {
@@ -179,6 +181,7 @@ export async function dispatchInboundToAiReply(
           .from('conversations')
           .update({ assigned_agent_id: config.handoffAgentId })
           .eq('id', conversationId)
+          .eq('account_id', accountId)
           .is('assigned_agent_id', null)
       }
       return

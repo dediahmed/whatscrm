@@ -314,7 +314,7 @@ describe("syncGoogleSheetContactsAndOrders", () => {
       ],
       pipelineId: null,
       defaultCurrency: "EUR",
-      canCreateTags: false,
+      canCreateTags: true,
     });
 
     expect(summary.contactsCreated).toBe(1);
@@ -326,5 +326,23 @@ describe("syncGoogleSheetContactsAndOrders", () => {
       external_order_id: "ORD-500",
       value: 120,
     });
+  });
+
+  it("refuses to auto-create an Orders pipeline when caller lacks admin permission", async () => {
+    const { db } = createFakeDb();
+
+    await expect(
+      syncGoogleSheetContactsAndOrders(db, {
+        accountId: "acct-new",
+        userId: "user-1",
+        values: [
+          ["phone", "name", "order_id", "order_title", "order_amount"],
+          ["+14155550155", "New Customer", "ORD-500", "Bundle", "120"],
+        ],
+        pipelineId: null,
+        defaultCurrency: "EUR",
+        canCreateTags: false,
+      }),
+    ).rejects.toThrow(/No pipeline configured/);
   });
 });

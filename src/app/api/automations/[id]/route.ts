@@ -55,7 +55,10 @@ export async function GET(
     .eq('account_id', accountId)
     .maybeSingle()
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) {
+    console.error('[automations/[id] GET] error:', error)
+    return NextResponse.json({ error: 'Failed to load automation' }, { status: 500 })
+  }
   if (!automation) return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
 
   const steps = await loadStepsTree(id)
@@ -140,12 +143,26 @@ export async function PATCH(
       .update(update)
       .eq('id', id)
       .eq('account_id', accountId)
-    if (updErr) return NextResponse.json({ error: updErr.message }, { status: 500 })
+    if (updErr) {
+      console.error('[automations/[id] PATCH] update error:', updErr)
+      return NextResponse.json({ error: 'Failed to update automation' }, { status: 500 })
+    }
   }
 
   if (Array.isArray(body.steps)) {
-    const err = await replaceSteps(id, body.steps as BuilderStepInput[])
-    if (err) return NextResponse.json({ error: err }, { status: 500 })
+    let err: string | null = null
+    try {
+      err = await replaceSteps(id, body.steps as BuilderStepInput[])
+    } catch (e) {
+      return NextResponse.json(
+        { error: e instanceof Error ? e.message : 'Invalid automation steps' },
+        { status: 400 },
+      )
+    }
+    if (err) {
+      console.error('[automations/[id] PATCH] replaceSteps error:', err)
+      return NextResponse.json({ error: 'Failed to save automation steps' }, { status: 500 })
+    }
   }
 
   return NextResponse.json({ ok: true })
@@ -173,7 +190,10 @@ export async function DELETE(
     .eq('id', id)
     .eq('account_id', accountId)
     .select('id')
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) {
+    console.error('[automations/[id] DELETE] error:', error)
+    return NextResponse.json({ error: 'Failed to delete automation' }, { status: 500 })
+  }
   if (!deleted || deleted.length === 0) {
     return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
   }

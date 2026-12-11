@@ -58,7 +58,9 @@ describe("replaceSteps", () => {
 
     expect(err).toBeNull();
     expect(writes().map((c) => c.type)).toEqual(["insert", "upsert", "delete"]);
-    expect(rowsOf("insert").map((r) => r.id)).toEqual([FRESH]);
+    expect(rowsOf("insert")).toHaveLength(1);
+    expect(rowsOf("insert")[0].id).not.toBe(FRESH);
+    expect(rowsOf("insert")[0].id).toMatch(/^[0-9a-f-]{36}$/i);
     expect(rowsOf("insert")[0].parent_step_id).toBe(B);
     expect(rowsOf("upsert").map((r) => r.id)).toEqual([A, B]);
     const del = writes().find((c) => c.type === "delete")!;
@@ -95,5 +97,67 @@ describe("flattenSteps", () => {
     expect(rows[1].id).not.toBe(A);
     expect(rows[2].id).not.toBe("not-a-uuid");
     expect(rows.map((r) => r.position)).toEqual([0, 1, 2]);
+  });
+
+  it("rejects prototype-polluting branch names", () => {
+    for (const branch of ["__proto__", "constructor", "prototype"]) {
+      expect(() =>
+        flattenSteps("auto1", [
+          { step_type: "condition", step_config: {} },
+          {
+            step_type: "send_message",
+            step_config: {},
+            parent_index: 0,
+            branch: branch as unknown as "yes",
+          },
+        ]),
+      ).toThrow(/Invalid step branch/);
+    }
+  });
+
+  it("rejects out-of-bounds, negative, or self-referencing parent_index", () => {
+    expect(() =>
+      flattenSteps("auto1", [
+        { step_type: "send_message", step_config: {}, parent_index: -1, branch: "yes" },
+      ]),
+    ).toThrow(/parent_index/);
+
+    expect(() =>
+      flattenSteps("auto1", [
+        { step_type: "send_message", step_config: {}, parent_index: 5, branch: "yes" },
+      ]),
+    ).toThrow(/parent_index/);
+
+    expect(() =>
+      flattenSteps("auto1", [
+        { step_type: "condition", step_config: {}, parent_index: 0, branch: "yes" },
+      ]),
+    ).toThrow(/parent_index/);
+  });
+
+  it("rejects cycles in flat parent_index graphs", () => {
+    expect(() =>
+      flattenSteps("auto1", [
+        { step_type: "condition", step_config: {}, parent_index: 1, branch: "yes" },
+        { step_type: "condition", step_config: {}, parent_index: 0, branch: "yes" },
+      ]),
+    ).toThrow(/Cycle detected/);
+  });
+
+  it("rejects automations exceeding 100 steps or nesting depth 10", () => {
+    const tooMany = Array.from({ length: 101 }, () => ({
+      step_type: "send_message",
+      step_config: {},
+    }));
+    expect(() => flattenSteps("auto1", tooMany)).toThrow(/Too many automation steps/);
+
+    let nested: { step_type: string; step_config: Record<string, unknown>; branches?: { yes: unknown[] } } = {
+      step_type: "send_message",
+      step_config: {},
+    };
+    for (let i = 0; i < 12; i++) {
+      nested = { step_type: "condition", step_config: {}, branches: { yes: [nested] } };
+    }
+    expect(() => flattenSteps("auto1", [nested as never])).toThrow(/max depth/);
   });
 });

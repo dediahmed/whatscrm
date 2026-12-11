@@ -502,12 +502,21 @@ async function executeHandoff(
     status: "pending",
     updated_at: new Date().toISOString(),
   };
-  if (cfg.assign_to) convUpdate.assigned_agent_id = cfg.assign_to;
+  if (cfg.assign_to) {
+    const { data: member } = await db
+      .from("profiles")
+      .select("user_id")
+      .eq("account_id", run.account_id)
+      .eq("user_id", cfg.assign_to)
+      .maybeSingle();
+    if (member) convUpdate.assigned_agent_id = cfg.assign_to;
+  }
   if (run.conversation_id) {
     await db
       .from("conversations")
       .update(convUpdate)
-      .eq("id", run.conversation_id);
+      .eq("id", run.conversation_id)
+      .eq("account_id", run.account_id);
   }
   await logEvent(db, run.id, "handoff", node.node_key, {
     note: cfg.note ?? null,

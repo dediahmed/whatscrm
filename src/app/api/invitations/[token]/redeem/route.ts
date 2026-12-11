@@ -28,6 +28,7 @@ import {
   RATE_LIMITS,
 } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
+import { getMfaStatus } from "@/lib/auth/mfa";
 import { getT } from "@/lib/i18n/translate";
 
 const t = getT("Api");
@@ -76,6 +77,24 @@ export async function POST(
   if (!user) {
     return NextResponse.json({ error: t('common.unauthorized') }, { status: 401 });
   }
+
+  let aalData: { currentLevel?: string | null; nextLevel?: string | null } | null = null;
+  if (supabase.auth.mfa?.getAuthenticatorAssuranceLevel) {
+    const aalRes = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (!aalRes.error) {
+      aalData = aalRes.data;
+    }
+  }
+  const { isAal2 } = getMfaStatus(user, aalData);
+  if (!isAal2) {
+    return NextResponse.json(
+      { error: "Two-factor authentication required", code: "mfa_required" },
+      { status: 403 },
+    );
+  }
+
+  const userLimit = checkRateLimit(`redeem:user:${user.id}`, RATE_LIMITS.invitationRedeem);
+  if (!userLimit.success) return rateLimitResponse(userLimit);
 
   const { data: accountId, error } = await supabase.rpc("redeem_invitation", {
     p_token_hash: hashInviteToken(token),

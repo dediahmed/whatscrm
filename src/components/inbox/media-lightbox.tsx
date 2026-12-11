@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dialog";
 import { useMediaBlobUrl } from "@/hooks/use-media-blob-url";
 import { downloadMediaMessage } from "@/lib/media/download";
+import { safeMediaHref } from "@/lib/media/safe-url";
 import { galleryIndexOf, type MediaGalleryItem } from "@/lib/media/gallery";
 
 /**
@@ -150,7 +151,7 @@ export function MediaLightbox({
               />
             )}
             <a
-              href={item.url}
+              href={safeMediaHref(item.url)}
               target="_blank"
               rel="noopener noreferrer"
               aria-label={t("openOriginal")}

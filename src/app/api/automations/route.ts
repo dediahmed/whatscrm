@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
 import { getTemplate } from '@/lib/automations/templates'
 import { insertSteps, type BuilderStepInput } from '@/lib/automations/steps-tree'
@@ -13,50 +12,36 @@ import { getT } from '@/lib/i18n/translate'
 const t = getT('Api')
 
 export async function GET() {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: t('common.unauthorized') }, { status: 401 })
+  try {
+    const { supabase, accountId } = await getCurrentAccount()
 
-  const { data, error } = await supabase
-    .from('automations')
-    .select('*')
-    .order('created_at', { ascending: false })
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ automations: data ?? [] })
+    const { data, error } = await supabase
+      .from('automations')
+      .select('*')
+      .eq('account_id', accountId)
+      .order('created_at', { ascending: false })
+    if (error) {
+      console.error('[automations GET] error:', error)
+      return NextResponse.json({ error: 'Failed to load automations' }, { status: 500 })
+    }
+    return NextResponse.json({ automations: data ?? [] })
+  } catch (err) {
+    return toErrorResponse(err)
+  }
 }
 
 export async function POST(request: Request) {
   // Creating an automation is a write — the RLS automations_insert policy
   // requires `agent`, but this route inserts via the service-role client
   // which bypasses RLS, so the role must be enforced here.
+  let userId: string
+  let accountId: string
   try {
-    await requireRole('agent')
+    const ctx = await requireRole('agent')
+    userId = ctx.userId
+    accountId = ctx.accountId
   } catch (err) {
     return toErrorResponse(err)
-  }
-
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: t('common.unauthorized') }, { status: 401 })
-
-  // Resolve the caller's account_id — `automations.account_id` is NOT
-  // NULL post-017, so an INSERT without it trips the not-null constraint
-  // even though the admin client bypasses RLS.
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('account_id')
-    .eq('user_id', user.id)
-    .single()
-  const accountId = profile?.account_id as string | undefined
-  if (!accountId) {
-    return NextResponse.json(
-      { error: t('common.profileNotLinked') },
-      { status: 403 },
-    )
   }
 
   const body = await request.json().catch(() => null)
@@ -111,7 +96,7 @@ export async function POST(request: Request) {
   const { data: automation, error: insertErr } = await admin
     .from('automations')
     .insert({
-      user_id: user.id,
+      user_id: userId,
       account_id: accountId,
       name: effectiveName,
       description: effectiveDescription ?? null,
@@ -123,15 +108,29 @@ export async function POST(request: Request) {
     .single()
 
   if (insertErr || !automation) {
+    console.error('[automations POST] insert error:', insertErr)
     return NextResponse.json(
-      { error: insertErr?.message ?? t('common.insertFailed') },
+      { error: t('common.insertFailed') },
       { status: 500 },
     )
   }
 
   if (effectiveSteps && effectiveSteps.length > 0) {
-    const err = await insertSteps(automation.id, effectiveSteps)
-    if (err) return NextResponse.json({ error: err }, { status: 500 })
+    let err: string | null = null
+    try {
+      err = await insertSteps(automation.id, effectiveSteps)
+    } catch (e) {
+      await admin.from('automations').delete().eq('id', automation.id).eq('account_id', accountId)
+      return NextResponse.json(
+        { error: e instanceof Error ? e.message : 'Invalid automation steps' },
+        { status: 400 },
+      )
+    }
+    if (err) {
+      console.error('[automations POST] insertSteps error:', err)
+      await admin.from('automations').delete().eq('id', automation.id).eq('account_id', accountId)
+      return NextResponse.json({ error: t('common.insertFailed') }, { status: 500 })
+    }
   }
 
   return NextResponse.json({ automation }, { status: 201 })

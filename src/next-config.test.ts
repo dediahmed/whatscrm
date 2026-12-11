@@ -33,3 +33,17 @@ describe("next.config Cache-Control", () => {
     },
   );
 });
+
+describe("next.config security hardening", () => {
+  it("enforces Content-Security-Policy and disables X-Powered-By", async () => {
+    expect(nextConfig.poweredByHeader).toBe(false);
+    const rules = (await nextConfig.headers?.()) ?? [];
+    const globalHeaders = rules.find((r) => r.source === "/:path*")?.headers ?? [];
+    expect(globalHeaders.some((h) => h.key === "Content-Security-Policy")).toBe(true);
+    expect(globalHeaders.some((h) => h.key === "Content-Security-Policy-Report-Only")).toBe(false);
+  });
+
+  it("does not allow public tunnel wildcards by default", () => {
+    expect(nextConfig.allowedDevOrigins ?? []).toEqual([]);
+  });
+});

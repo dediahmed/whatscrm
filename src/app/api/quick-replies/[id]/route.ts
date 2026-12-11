@@ -43,7 +43,10 @@ export async function PATCH(
     .eq('id', id)
     .eq('account_id', ctx.accountId)
     .maybeSingle()
-  if (loadError) return NextResponse.json({ error: loadError.message }, { status: 500 })
+  if (loadError) {
+    console.error('[quick-replies/[id] PATCH] load error:', loadError)
+    return NextResponse.json({ error: 'Failed to load quick reply' }, { status: 500 })
+  }
   if (!stored) return notFound()
 
   const patch = resolveQuickReplyPatch(body, stored as StoredQuickReply)
@@ -58,7 +61,10 @@ export async function PATCH(
     .update(patch.update)
     .eq('id', id)
     .eq('account_id', ctx.accountId)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) {
+    console.error('[quick-replies/[id] PATCH] update error:', error)
+    return NextResponse.json({ error: 'Failed to update quick reply' }, { status: 500 })
+  }
   return NextResponse.json({ ok: true })
 }
 
@@ -82,7 +88,10 @@ export async function DELETE(
     .eq('id', id)
     .eq('account_id', ctx.accountId)
     .select('id')
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) {
+    console.error('[quick-replies/[id] DELETE] error:', error)
+    return NextResponse.json({ error: 'Failed to delete quick reply' }, { status: 500 })
+  }
   if (!deleted || deleted.length === 0) return notFound()
   return NextResponse.json({ ok: true })
 }

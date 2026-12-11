@@ -168,6 +168,12 @@ export function ImportModal({
     const selected = e.target.files?.[0];
     if (!selected) return;
 
+    if (selected.size > 5 * 1024 * 1024) {
+      toast.error('CSV file exceeds 5 MB limit');
+      e.target.value = '';
+      return;
+    }
+
     setFile(selected);
     setResult(null);
 
@@ -176,7 +182,17 @@ export function ImportModal({
       rows,
       hasTagsColumn: csvHasTags,
       hasCompanyColumn: csvHasCompany,
+      error: csvError,
     } = parseContactCsv(text);
+
+    if (csvError) {
+      toast.error(csvError);
+      setParsedRows([]);
+      setHasTagsColumn(false);
+      setHasCompanyColumn(false);
+      setTagColorByKey(new Map());
+      return;
+    }
 
     if (rows.length === 0) {
       toast.error(t('toastNoValidRows'));

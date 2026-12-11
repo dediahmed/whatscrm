@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import { secretDb } from '@/lib/supabase/secret-client'
 import { sendTemplateMessage } from '@/lib/whatsapp/meta-api'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import type { SendTimeParams } from '@/lib/whatsapp/template-send-builder'
@@ -85,7 +86,13 @@ export async function POST(request: Request) {
       return rateLimitResponse(limit)
     }
 
-    const body = await request.json()
+    const body = await request.json().catch(() => null)
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json(
+        { error: t('common.invalidRequestBody') },
+        { status: 400 }
+      )
+    }
     const {
       recipients: newRecipients,
       phone_numbers,
@@ -94,11 +101,37 @@ export async function POST(request: Request) {
       template_params,
     } = body
 
+    const MAX_BROADCAST_RECIPIENTS = 1000
+
     // Normalize to a list of {phone, params} regardless of shape.
     let recipients: NewRecipient[]
     if (Array.isArray(newRecipients) && newRecipients.length > 0) {
+      if (newRecipients.length > MAX_BROADCAST_RECIPIENTS) {
+        return NextResponse.json(
+          { error: `Maximum ${MAX_BROADCAST_RECIPIENTS} recipients per request` },
+          { status: 400 }
+        )
+      }
+      if (newRecipients.some((r) => !r || typeof r !== 'object' || typeof r.phone !== 'string')) {
+        return NextResponse.json(
+          { error: t('broadcast.recipientsRequired') },
+          { status: 400 }
+        )
+      }
       recipients = newRecipients
     } else if (Array.isArray(phone_numbers) && phone_numbers.length > 0) {
+      if (phone_numbers.length > MAX_BROADCAST_RECIPIENTS) {
+        return NextResponse.json(
+          { error: `Maximum ${MAX_BROADCAST_RECIPIENTS} recipients per request` },
+          { status: 400 }
+        )
+      }
+      if (phone_numbers.some((p) => typeof p !== 'string')) {
+        return NextResponse.json(
+          { error: t('broadcast.recipientsRequired') },
+          { status: 400 }
+        )
+      }
       const shared: string[] = Array.isArray(template_params)
         ? template_params
         : []
@@ -123,7 +156,7 @@ export async function POST(request: Request) {
       )
     }
 
-    const { data: config, error: configError } = await supabase
+    const { data: config, error: configError } = await secretDb(supabase)
       .from('whatsapp_config')
       .select('*')
       .eq('account_id', accountId)

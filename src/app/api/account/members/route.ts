@@ -18,6 +18,7 @@ import { getCurrentAccount, toErrorResponse } from "@/lib/auth/account";
 import { canManageMembers, isAccountRole } from "@/lib/auth/roles";
 import type { AccountMember } from "@/types";
 import { getT } from "@/lib/i18n/translate";
+import { secretDb } from "@/lib/supabase/secret-client";
 
 const t = getT("Api");
 
@@ -34,9 +35,9 @@ export async function GET() {
   try {
     const ctx = await getCurrentAccount();
 
-    // RLS on profiles allows reading any row whose account matches
-    // the caller's, so this query is naturally account-scoped.
-    const { data, error } = await ctx.supabase
+    // Scoped explicitly by ctx.accountId; uses secretDb because direct
+    // PostgREST profiles_select is restricted to own profile / admin+.
+    const { data, error } = await secretDb(ctx.supabase)
       .from("profiles")
       .select("user_id, full_name, email, avatar_url, account_role, created_at")
       .eq("account_id", ctx.accountId)

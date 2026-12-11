@@ -483,6 +483,7 @@ interface ExecuteArgs {
   startPosition: number
   logId: string | null
   triggerEvent: string
+  depth?: number
 }
 
 /**
@@ -493,6 +494,10 @@ interface ExecuteArgs {
 type ScopeOutcome = 'completed' | 'suspended' | 'failed'
 
 async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
+  if ((args.depth ?? 0) > 10) {
+    await finalizeLog(args.logId, 'failed', 'Maximum automation branch depth exceeded')
+    return 'failed'
+  }
   const db = supabaseAdmin()
 
   const baseQuery = db
@@ -583,6 +588,7 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
           branch: taken ? 'yes' : 'no',
           startPosition: 0,
           logId: args.logId,
+          depth: (args.depth ?? 0) + 1,
         })
         // The branch parked: stop here too. The steps after this
         // condition run when the branch resumes and climbs back out
@@ -873,6 +879,14 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         agentId = profiles?.[0]?.user_id
       }
       if (!agentId) return 'no agent resolved'
+      // Verify the target agent actually belongs to this automation's account.
+      const { data: member } = await db
+        .from('profiles')
+        .select('user_id')
+        .eq('account_id', args.automation.account_id)
+        .eq('user_id', agentId)
+        .maybeSingle()
+      if (!member) return 'agent does not belong to account'
       await db
         .from('conversations')
         .update({ assigned_agent_id: agentId })
@@ -936,6 +950,21 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
     case 'create_deal': {
       const cfg = step.step_config as CreateDealStepConfig
       if (!cfg.pipeline_id || !cfg.stage_id) throw new Error(tErr('needsPipelineStage'))
+      // Defense in depth: verify pipeline & stage belong to this account before writing via admin client.
+      const { data: pipeline } = await db
+        .from('pipelines')
+        .select('id')
+        .eq('id', cfg.pipeline_id)
+        .eq('account_id', args.automation.account_id)
+        .maybeSingle()
+      if (!pipeline) throw new Error('Pipeline does not belong to account')
+      const { data: stage } = await db
+        .from('pipeline_stages')
+        .select('id')
+        .eq('id', cfg.stage_id)
+        .eq('pipeline_id', cfg.pipeline_id)
+        .maybeSingle()
+      if (!stage) throw new Error('Stage does not belong to pipeline')
       // Match the account's configured default currency rather than
       // the static `deals.currency` DB default — keeps automation-
       // created deals consistent with the one-currency-per-account
@@ -946,7 +975,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         .select('default_currency')
         .eq('id', args.automation.account_id)
         .maybeSingle()
-      await db.from('deals').insert({
+      const { error: dealErr } = await db.from('deals').insert({
         // Tenancy + audit, same split as automation_logs above.
         account_id: args.automation.account_id,
         user_id: args.automation.user_id,
@@ -958,6 +987,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         currency: acct?.default_currency ?? 'USD',
         status: 'open',
       })
+      if (dealErr) throw new Error(dealErr.message)
       return 'deal created'
     }
 
@@ -1140,6 +1170,8 @@ async function evaluateCondition(cfg: ConditionStepConfig, args: ExecuteArgs): P
     }
     case 'contact_field': {
       if (!args.contactId || !cfg.operand || !(cfg.value ?? '').trim()) return false
+      const allowedContactFields = new Set(['name', 'email', 'phone', 'company'])
+      if (!allowedContactFields.has(cfg.operand)) return false
       // Scope to the account so the condition can't be turned into a
       // cross-tenant read oracle via the service-role client.
       const { data } = await db

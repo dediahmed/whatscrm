@@ -5,24 +5,21 @@ const h = vi.hoisted(() => ({
   tables: {} as Record<string, Record<string, unknown>[]>,
 }))
 
-vi.mock('@/lib/auth/account', () => ({
-  requireRole: vi.fn(async () => ({})),
-  toErrorResponse: vi.fn(() => Response.json({ error: 'auth failed' }, { status: 403 })),
-}))
+vi.mock('@/lib/auth/account', async () => {
+  const { createFakeDb } = await import('@/lib/flows/fake-db.test-helper')
+  return {
+    requireRole: vi.fn(async () => ({
+      accountId: 'acct-1',
+      userId: 'u-1',
+      supabase: createFakeDb(h.tables as FakeTables),
+    })),
+    toErrorResponse: vi.fn(() => Response.json({ error: 'auth failed' }, { status: 403 })),
+  }
+})
 
 vi.mock('@/lib/flows/admin-client', async () => {
   const { createFakeDb } = await import('@/lib/flows/fake-db.test-helper')
   return { supabaseAdmin: () => createFakeDb(h.tables as FakeTables) }
-})
-
-vi.mock('@/lib/supabase/server', async () => {
-  const { createFakeDb } = await import('@/lib/flows/fake-db.test-helper')
-  return {
-    createClient: async () => ({
-      ...createFakeDb(h.tables as FakeTables),
-      auth: { getUser: async () => ({ data: { user: { id: 'u-1' } } }) },
-    }),
-  }
 })
 
 import { POST } from './route'
@@ -42,9 +39,9 @@ beforeEach(() => {
   h.tables = {
     flows: [{ id: 'flow-1', account_id: 'acct-1', status: 'active' }],
     flow_runs: [
-      { id: 'run-live', flow_id: 'flow-1', status: 'active' },
-      { id: 'run-done', flow_id: 'flow-1', status: 'completed', end_reason: 'end_node' },
-      { id: 'run-other', flow_id: 'flow-2', status: 'active' },
+      { id: 'run-live', account_id: 'acct-1', flow_id: 'flow-1', status: 'active' },
+      { id: 'run-done', account_id: 'acct-1', flow_id: 'flow-1', status: 'completed', end_reason: 'end_node' },
+      { id: 'run-other', account_id: 'acct-1', flow_id: 'flow-2', status: 'active' },
     ],
   }
 })

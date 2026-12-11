@@ -16,6 +16,7 @@ import {
   serializeWebhookEndpoint,
   checkWebhookUrl,
 } from '@/lib/webhooks/endpoints';
+import { isDeliverableUrl } from '@/lib/webhooks/ssrf';
 
 export async function GET(
   request: Request,
@@ -68,6 +69,13 @@ export async function PATCH(
       const urlCheck = checkWebhookUrl(body.url);
       if (!urlCheck.ok) {
         return fail('bad_request', urlCheck.message, 400);
+      }
+      if (!(await isDeliverableUrl(urlCheck.url))) {
+        return fail(
+          'bad_request',
+          'Webhook URL must resolve to a publicly routable address',
+          400
+        );
       }
       updates.url = urlCheck.url;
     }

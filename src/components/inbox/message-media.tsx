@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import type { Message } from "@/types";
 import { downloadMediaMessage } from "@/lib/media/download";
 import { shouldDownloadDocumentClick } from "@/lib/media/document-click";
+import { safeMediaHref } from "@/lib/media/safe-url";
 import { useMediaBlobUrl } from "@/hooks/use-media-blob-url";
 
 /**
@@ -258,7 +259,7 @@ export function MediaDocumentBubble({
   return (
     <div className="flex items-center gap-2">
       <a
-        href={message.media_url}
+        href={safeMediaHref(message.media_url)}
         target="_blank"
         rel="noopener noreferrer"
         onClick={(event) => {

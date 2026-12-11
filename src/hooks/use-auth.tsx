@@ -320,26 +320,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const init = async () => {
       try {
         const {
-          data: { session },
+          data: { user: verifiedUser },
           error,
-        } = await supabase.auth.getSession();
+        } = await supabase.auth.getUser();
 
-        if (error) console.error("[AuthProvider] getSession error:", error.message);
+        if (error) console.error("[AuthProvider] getUser error:", error.message);
 
         if (!mounted) return;
-        const currentUser = session?.user ?? null;
+        const currentUser = verifiedUser ?? null;
         setUser(currentUser);
 
         if (currentUser) {
-          // Don't block session loading on profile fetch — chrome
-          // (header, sidebar) can render from the user object alone,
-          // profile enriches async. Callers that need to branch on
-          // profile data gate on `profileLoading` instead.
           fetchProfile(currentUser.id);
         } else {
-          // No user → no profile to load. Flip profileLoading off so
-          // pages that gate on it don't wait forever on the logged-out
-          // path (the route guard or redirect should fire instead).
           setProfileLoading(false);
         }
       } catch (err) {
@@ -351,6 +344,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     init();
+
+    const onWindowFocus = () => {
+      void supabase.auth.getUser().then(({ data: { user: activeUser }, error }) => {
+        if (!mounted) return;
+        if (error || !activeUser) {
+          lastFetchedUserIdRef.current = null;
+          setUser(null);
+          setProfile(null);
+          setAccount(null);
+        }
+      });
+    };
+    window.addEventListener("focus", onWindowFocus);
 
     const {
       data: { subscription },
@@ -376,6 +382,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       mounted = false;
       clearTimeout(safetyTimer);
+      window.removeEventListener("focus", onWindowFocus);
       subscription.unsubscribe();
     };
   }, [fetchProfile]);

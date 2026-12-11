@@ -122,4 +122,28 @@ describe("encryption", () => {
       expect(() => decrypt("aa:bb:cc:dd")).toThrow(/unrecognised format/);
     });
   });
+
+  describe("v2 AAD binding and legacy gating", () => {
+    it("round-trips a v2 ciphertext with matching AAD", () => {
+      const ct = encrypt("oauth-refresh-token", "sheets:acc-1");
+      expect(ct.startsWith("v2:")).toBe(true);
+      expect(decrypt(ct, { aad: "sheets:acc-1", allowLegacy: false })).toBe(
+        "oauth-refresh-token",
+      );
+    });
+
+    it("rejects a v2 ciphertext when AAD does not match or is omitted", () => {
+      const ct = encrypt("oauth-refresh-token", "sheets:acc-1");
+      expect(() => decrypt(ct, { aad: "sheets:acc-2" })).toThrow();
+      expect(() => decrypt(ct)).toThrow(/AAD/);
+    });
+
+    it("rejects v1/legacy ciphertexts when allowLegacy is false", () => {
+      const v1 = encrypt("legacy-gcm-token");
+      const cbc = cbcEncryptLegacy("legacy-cbc-token");
+      expect(() => decrypt(v1, { allowLegacy: false })).toThrow(/legacy/);
+      expect(() => decrypt(cbc, { allowLegacy: false })).toThrow(/legacy/);
+      expect(decrypt(v1)).toBe("legacy-gcm-token");
+    });
+  });
 });

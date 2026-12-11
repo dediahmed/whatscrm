@@ -83,6 +83,8 @@ export function PasswordForm() {
         return;
       }
 
+      await supabase.auth.signOut({ scope: 'others' }).catch(() => {});
+
       setCurrent('');
       setNext('');
       setConfirm('');

@@ -6,25 +6,26 @@ const h = vi.hoisted(() => ({
   rpc: vi.fn(async () => ({ data: 0, error: null })),
 }))
 
-vi.mock('@/lib/auth/account', () => ({
-  requireRole: vi.fn(async () => ({})),
-  toErrorResponse: vi.fn(() => Response.json({ error: 'auth failed' }, { status: 403 })),
-}))
+vi.mock('@/lib/auth/account', async () => {
+  const { createFakeDb } = await import('@/lib/flows/fake-db.test-helper')
+  const authedCtx = async () => ({
+    accountId: 'acct-1',
+    userId: 'u-1',
+    supabase: {
+      ...createFakeDb(h.tables as FakeTables),
+      rpc: h.rpc,
+    },
+  })
+  return {
+    getCurrentAccount: vi.fn(authedCtx),
+    requireRole: vi.fn(authedCtx),
+    toErrorResponse: vi.fn(() => Response.json({ error: 'auth failed' }, { status: 403 })),
+  }
+})
 
 vi.mock('@/lib/flows/admin-client', async () => {
   const { createFakeDb } = await import('@/lib/flows/fake-db.test-helper')
   return { supabaseAdmin: () => createFakeDb(h.tables as FakeTables) }
-})
-
-vi.mock('@/lib/supabase/server', async () => {
-  const { createFakeDb } = await import('@/lib/flows/fake-db.test-helper')
-  return {
-    createClient: async () => ({
-      ...createFakeDb(h.tables as FakeTables),
-      auth: { getUser: async () => ({ data: { user: { id: 'u-1' } } }) },
-      rpc: h.rpc,
-    }),
-  }
 })
 
 import { PUT } from './route'

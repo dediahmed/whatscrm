@@ -30,13 +30,23 @@ updates:
           - minor
           - patch
     ignore:
-      # Next + React + Tailwind are pinned exactly on purpose. Let
-      # them flow through manual major bumps when we're ready.
+      # Next + React + Tailwind are pinned across major versions, while still
+      # allowing minor/patch security and bugfix PRs.
       - dependency-name: next
+        update-types:
+          - "version-update:semver-major"
       - dependency-name: react
+        update-types:
+          - "version-update:semver-major"
       - dependency-name: react-dom
+        update-types:
+          - "version-update:semver-major"
       - dependency-name: tailwindcss
+        update-types:
+          - "version-update:semver-major"
       - dependency-name: eslint-config-next
+        update-types:
+          - "version-update:semver-major"
 
   # GitHub Actions in .github/workflows/. Catches setup-node /
   # checkout version bumps that keep the CI matrix healthy.

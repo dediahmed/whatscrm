@@ -20,6 +20,8 @@
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { secretDb } from '@/lib/supabase/secret-client';
+import { isSafeMediaUrl } from '@/lib/media/safe-url';
 
 import {
   sendTextMessage,
@@ -170,6 +172,13 @@ export function validateSendMessageParams(params: {
       400
     );
   }
+  if (isMediaKind && mediaUrl && !isSafeMediaUrl(mediaUrl)) {
+    throw new SendMessageError(
+      'bad_request',
+      `media_url must use a valid HTTPS URL or internal media proxy path`,
+      400
+    );
+  }
 
   // Meta caps media captions at 1024 chars (audio carries none).
   if (
@@ -259,7 +268,8 @@ export async function sendMessageToConversation(
   const sanitizedPhone = hasValidPhone ? sendTarget : '';
 
   // WhatsApp config, account-scoped.
-  const { data: config, error: configError } = await db
+  const configClient = secretDb(db);
+  const { data: config, error: configError } = await configClient
     .from('whatsapp_config')
     .select('*')
     .eq('account_id', accountId)
@@ -277,7 +287,7 @@ export async function sendMessageToConversation(
 
   // Self-heal legacy CBC ciphertexts. Fire-and-forget; idempotent.
   if (isLegacyFormat(config.access_token)) {
-    void db
+    void configClient
       .from('whatsapp_config')
       .update({ access_token: encrypt(accessToken) })
       .eq('id', config.id)
@@ -447,8 +457,10 @@ export async function sendMessageToConversation(
   }
 
   if (hasValidPhone && workingPhone !== sanitizedPhone) {
+    const maskPhone = (p: string) =>
+      p.length > 4 ? `***${p.slice(-4)}` : '****';
     console.log(
-      `[send-message] Auto-corrected contact phone: ${sanitizedPhone} → ${workingPhone}`
+      `[send-message] Auto-corrected contact phone for ${contact.id}: ${maskPhone(sanitizedPhone)} → ${maskPhone(workingPhone)}`
     );
     await db
       .from('contacts')

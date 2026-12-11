@@ -26,32 +26,79 @@ import crypto from 'crypto'
  *   `src/app/api/whatsapp/send/route.ts`.
  */
 
-const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY!
-// 12 bytes is the NIST-recommended IV length for GCM — keeps the
-// counter block well below 2^32 and matches the default web-crypto
-// behaviour, so any future port is straightforward.
 const GCM_IV_LENGTH = 12
 const CBC_IV_LENGTH = 16
 const AUTH_TAG_LENGTH = 16
+const HEX_KEY_RE = /^[0-9a-f]{64}$/i
 
-export function encrypt(text: string): string {
+export interface DecryptOptions {
+  aad?: string
+  allowLegacy?: boolean
+}
+
+function getEncryptionKey(): Buffer {
+  const raw = (process.env.ENCRYPTION_KEY ?? '').trim()
+  if (!HEX_KEY_RE.test(raw)) {
+    throw new Error('ENCRYPTION_KEY must be a 64-character hex string (32 bytes)')
+  }
+  return Buffer.from(raw, 'hex')
+}
+
+export function encrypt(text: string, aad?: string): string {
+  const key = getEncryptionKey()
   const iv = crypto.randomBytes(GCM_IV_LENGTH)
-  const cipher = crypto.createCipheriv(
-    'aes-256-gcm',
-    Buffer.from(ENCRYPTION_KEY, 'hex'),
-    iv,
-  )
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv)
+  if (aad) {
+    cipher.setAAD(Buffer.from(aad, 'utf8'))
+  }
   let encrypted = cipher.update(text, 'utf8', 'hex')
   encrypted += cipher.final('hex')
   const authTag = cipher.getAuthTag()
-  return `${iv.toString('hex')}:${encrypted}:${authTag.toString('hex')}`
+  const ivHex = iv.toString('hex')
+  const tagHex = authTag.toString('hex')
+  return aad ? `v2:${ivHex}:${encrypted}:${tagHex}` : `${ivHex}:${encrypted}:${tagHex}`
 }
 
-export function decrypt(encryptedText: string): string {
+export function decrypt(
+  encryptedText: string,
+  opts?: string | DecryptOptions,
+): string {
+  const options: DecryptOptions =
+    typeof opts === 'string' ? { aad: opts } : (opts ?? {})
+  const key = getEncryptionKey()
   const parts = encryptedText.split(':')
 
+  if (parts.length === 4 && parts[0] === 'v2') {
+    const [, ivHex, ctHex, tagHex] = parts
+    const iv = Buffer.from(ivHex, 'hex')
+    if (iv.length !== GCM_IV_LENGTH) {
+      throw new Error(
+        `Encrypted token has unexpected GCM IV length ${iv.length}`,
+      )
+    }
+    const authTag = Buffer.from(tagHex, 'hex')
+    if (authTag.length !== AUTH_TAG_LENGTH) {
+      throw new Error(
+        `Encrypted token has unexpected GCM auth-tag length ${authTag.length}`,
+      )
+    }
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv)
+    if (!options.aad) {
+      throw new Error('Encrypted v2 token requires matching AAD context')
+    }
+    decipher.setAAD(Buffer.from(options.aad, 'utf8'))
+    decipher.setAuthTag(authTag)
+    let decrypted = decipher.update(ctHex, 'hex', 'utf8')
+    decrypted += decipher.final('utf8')
+    return decrypted
+  }
+
+  if (options.allowLegacy === false) {
+    throw new Error('Encrypted token format does not support legacy ciphertexts')
+  }
+
   if (parts.length === 3) {
-    // GCM — current format.
+    // GCM — v1 format without AAD.
     const [ivHex, ctHex, tagHex] = parts
     const iv = Buffer.from(ivHex, 'hex')
     if (iv.length !== GCM_IV_LENGTH) {
@@ -65,11 +112,7 @@ export function decrypt(encryptedText: string): string {
         `Encrypted token has unexpected GCM auth-tag length ${authTag.length}`,
       )
     }
-    const decipher = crypto.createDecipheriv(
-      'aes-256-gcm',
-      Buffer.from(ENCRYPTION_KEY, 'hex'),
-      iv,
-    )
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv)
     decipher.setAuthTag(authTag)
     let decrypted = decipher.update(ctHex, 'hex', 'utf8')
     decrypted += decipher.final('utf8')
@@ -85,11 +128,7 @@ export function decrypt(encryptedText: string): string {
         `Encrypted token has unexpected CBC IV length ${iv.length}`,
       )
     }
-    const decipher = crypto.createDecipheriv(
-      'aes-256-cbc',
-      Buffer.from(ENCRYPTION_KEY, 'hex'),
-      iv,
-    )
+    const decipher = crypto.createDecipheriv('aes-256-cbc', key, iv)
     let decrypted = decipher.update(ctHex, 'hex', 'utf8')
     decrypted += decipher.final('utf8')
     return decrypted

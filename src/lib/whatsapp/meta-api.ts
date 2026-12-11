@@ -1214,18 +1214,46 @@ export interface GetMediaUrlArgs {
  * nothing to skip here and a full transfer to skip after the fact.
  * Null when Meta omits the field or sends something non-numeric.
  */
+const MEDIA_ID_RE = /^\d{1,64}$/
+const MAX_MEDIA_DOWNLOAD_BYTES = 25 * 1024 * 1024
+const MEDIA_FETCH_TIMEOUT_MS = 30_000
+const ALLOWED_MEDIA_HOST_SUFFIXES = ['.fbsbx.com', '.fbcdn.net', '.whatsapp.net']
+
+function isAllowedMetaMediaUrl(rawUrl: string): boolean {
+  let parsed: URL
+  try {
+    parsed = new URL(rawUrl)
+  } catch {
+    return false
+  }
+  if (parsed.protocol !== 'https:') return false
+  const host = parsed.hostname.toLowerCase()
+  return ALLOWED_MEDIA_HOST_SUFFIXES.some(
+    (suffix) => host === suffix.slice(1) || host.endsWith(suffix),
+  )
+}
+
 export async function getMediaUrl(
   args: GetMediaUrlArgs
 ): Promise<{ url: string; mimeType: string; fileSize: number | null }> {
   const { mediaId, accessToken } = args
-  const response = await fetch(`${META_API_BASE}/${mediaId}`, {
+  if (!MEDIA_ID_RE.test(mediaId)) {
+    throw new Error('Invalid media ID format')
+  }
+  const response = await fetch(`${META_API_BASE}/${encodeURIComponent(mediaId)}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(MEDIA_FETCH_TIMEOUT_MS),
   })
   if (!response.ok) {
     await throwMetaError(response, `Media fetch failed: ${response.status}`)
   }
   const data = await response.json()
-  if (!data.url) throw new Error('Media URL not found in Meta response')
+  if (!data.url || typeof data.url !== 'string') {
+    throw new Error('Media URL not found in Meta response')
+  }
+  if (!isAllowedMetaMediaUrl(data.url)) {
+    throw new Error('Rejected unexpected media download host from Meta response')
+  }
   // Meta documents file_size as a number but has been observed sending
   // it as a numeric string; Number() handles both and NaN-guards junk.
   const size = Number(data.file_size)
@@ -1249,14 +1277,41 @@ export async function downloadMedia(
   args: DownloadMediaArgs
 ): Promise<{ buffer: Buffer; contentType: string }> {
   const { downloadUrl, accessToken } = args
+  if (!isAllowedMetaMediaUrl(downloadUrl)) {
+    throw new Error('Refusing to download media from non-Meta host')
+  }
   const response = await fetch(downloadUrl, {
     headers: { Authorization: `Bearer ${accessToken}` },
+    redirect: 'manual',
+    signal: AbortSignal.timeout(MEDIA_FETCH_TIMEOUT_MS),
   })
   if (!response.ok) {
     throw new Error(`Media download failed: ${response.status}`)
   }
+  const declared = Number(response.headers.get('content-length'))
+  if (Number.isFinite(declared) && declared > MAX_MEDIA_DOWNLOAD_BYTES) {
+    await response.body?.cancel().catch(() => {})
+    throw new Error(`Media exceeds ${MAX_MEDIA_DOWNLOAD_BYTES} byte limit`)
+  }
   const contentType =
     response.headers.get('content-type') || 'application/octet-stream'
-  const buffer = Buffer.from(await response.arrayBuffer())
+  if (!response.body) {
+    return { buffer: Buffer.alloc(0), contentType }
+  }
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    if (!value) continue
+    total += value.byteLength
+    if (total > MAX_MEDIA_DOWNLOAD_BYTES) {
+      await reader.cancel().catch(() => {})
+      throw new Error(`Media exceeds ${MAX_MEDIA_DOWNLOAD_BYTES} byte limit`)
+    }
+    chunks.push(value)
+  }
+  const buffer = Buffer.concat(chunks.map((c) => Buffer.from(c)))
   return { buffer, contentType }
 }

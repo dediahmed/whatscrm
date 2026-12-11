@@ -19,7 +19,10 @@ export async function GET() {
       .from('quick_replies')
       .select('*')
       .order('created_at', { ascending: false })
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error) {
+      console.error('[quick-replies GET] error:', error)
+      return NextResponse.json({ error: 'Failed to load quick replies' }, { status: 500 })
+    }
     return NextResponse.json({ quick_replies: data ?? [] })
   } catch (err) {
     return toErrorResponse(err)
@@ -77,7 +80,8 @@ export async function POST(request: Request) {
     .single()
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    console.error('[quick-replies POST] error:', error)
+    return NextResponse.json({ error: 'Failed to create quick reply' }, { status: 500 })
   }
   return NextResponse.json({ quick_reply: data }, { status: 201 })
 }

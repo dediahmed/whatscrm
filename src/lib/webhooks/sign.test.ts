@@ -42,4 +42,11 @@ describe('verifySignatureHeader', () => {
     const loose = `t=${t}, v1=${v1.toUpperCase()}`;
     expect(verifySignatureHeader(loose, body, secret, Number(t))).toBe(true);
   });
+
+  it('rejects non-ASCII UTF-8 and wrong-length v1 values without throwing', () => {
+    const utf8 = `t=${now},v1=${'é'.repeat(32)}`;
+    expect(() => verifySignatureHeader(utf8, body, secret, now)).not.toThrow();
+    expect(verifySignatureHeader(utf8, body, secret, now)).toBe(false);
+    expect(verifySignatureHeader(`t=${now},v1=abcd`, body, secret, now)).toBe(false);
+  });
 });

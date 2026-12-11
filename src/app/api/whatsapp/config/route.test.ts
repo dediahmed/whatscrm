@@ -253,8 +253,16 @@ describe('DELETE /api/whatsapp/config', () => {
 })
 
 describe('GET /api/whatsapp/config', () => {
-  it('stays readable for a viewer and never returns the token', async () => {
-    callerRole = 'viewer'
+  it.each(['viewer', 'agent'])('refuses the %s role with 403', async (role) => {
+    callerRole = role
+    storedConfig = STORED_CONFIG
+
+    const res = await GET()
+    expect(res.status).toBe(403)
+  })
+
+  it('returns safe config metadata and connection status for an admin without leaking tokens', async () => {
+    callerRole = 'admin'
     storedConfig = STORED_CONFIG
 
     const res = await GET()
@@ -262,6 +270,13 @@ describe('GET /api/whatsapp/config', () => {
 
     expect(res.status).toBe(200)
     expect(body.connected).toBe(true)
+    expect(body.config).toMatchObject({
+      id: 'cfg-1',
+      phone_number_id: '111222333',
+      waba_id: '444555666',
+      has_access_token: true,
+      has_verify_token: false,
+    })
     expect(JSON.stringify(body)).not.toContain('plaintext-token')
     expect(JSON.stringify(body)).not.toContain('enc-token')
   })

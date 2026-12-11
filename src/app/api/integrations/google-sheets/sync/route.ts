@@ -84,18 +84,22 @@ export async function POST() {
 
       return NextResponse.json({ summary });
     } catch (syncErr) {
-      const message =
-        syncErr instanceof Error ? syncErr.message : "Google Sheets sync failed";
+      console.error("[POST /api/integrations/google-sheets/sync]", syncErr);
+      const safeMessage =
+        syncErr instanceof Error &&
+        /missing required|google authorization expired|pipeline/i.test(syncErr.message)
+          ? syncErr.message
+          : "Google Sheets sync failed";
       await db
         .from("google_sheets_integrations")
         .update({
           last_sync_status: "error",
-          last_sync_error: message,
+          last_sync_error: safeMessage,
           updated_at: new Date().toISOString(),
         })
         .eq("id", integration.id);
 
-      return NextResponse.json({ error: message }, { status: 400 });
+      return NextResponse.json({ error: safeMessage }, { status: 400 });
     }
   } catch (err) {
     return toErrorResponse(err);

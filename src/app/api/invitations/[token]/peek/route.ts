@@ -31,6 +31,7 @@ import {
   RATE_LIMITS,
 } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
+import { secretDb } from "@/lib/supabase/secret-client";
 
 export async function GET(
   request: Request,
@@ -51,7 +52,7 @@ export async function GET(
   }
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("peek_invitation", {
+  const { data, error } = await secretDb(supabase).rpc("peek_invitation", {
     p_token_hash: hashInviteToken(token),
   });
 

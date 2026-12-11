@@ -2,6 +2,9 @@ import type { AutomationTriggerType } from '@/types'
 import { validateInteractivePayload } from '@/lib/whatsapp/interactive'
 import { getT } from '@/lib/i18n/translate'
 import { isValidTimeZone } from './time-of-day'
+import { MAX_AUTOMATION_STEPS, MAX_STEP_DEPTH } from './steps-tree'
+
+const ALLOWED_CONDITION_FIELDS = new Set(['name', 'email', 'phone', 'company'])
 
 const t = getT('Validation.automations')
 
@@ -40,17 +43,39 @@ export function validateStepsForActivation(steps: StepLike[]): ValidationIssue[]
     })
     return issues
   }
-  walk(steps, '', issues)
+  const counter = { count: 0 }
+  walk(steps, '', issues, 0, counter)
+  if (counter.count > MAX_AUTOMATION_STEPS) {
+    issues.push({
+      path: 'steps',
+      message: `Automation cannot exceed ${MAX_AUTOMATION_STEPS} steps`,
+    })
+  }
   return issues
 }
 
-function walk(steps: StepLike[], prefix: string, issues: ValidationIssue[]): void {
+function walk(
+  steps: StepLike[],
+  prefix: string,
+  issues: ValidationIssue[],
+  depth: number,
+  counter: { count: number },
+): void {
+  if (depth > MAX_STEP_DEPTH) {
+    issues.push({
+      path: prefix ? prefix.replace(/\.$/, '') : 'steps',
+      message: `Automation nesting cannot exceed ${MAX_STEP_DEPTH} levels`,
+    })
+    return
+  }
   steps.forEach((s, i) => {
+    counter.count += 1
+    if (counter.count > MAX_AUTOMATION_STEPS) return
     const path = `${prefix}steps[${i}]`
     validateOne(s, path, issues)
     if (s.step_type === 'condition' && s.branches) {
-      if (s.branches.yes) walk(s.branches.yes, `${path}.yes.`, issues)
-      if (s.branches.no) walk(s.branches.no, `${path}.no.`, issues)
+      if (s.branches.yes) walk(s.branches.yes, `${path}.yes.`, issues, depth + 1, counter)
+      if (s.branches.no) walk(s.branches.no, `${path}.no.`, issues, depth + 1, counter)
     }
   })
 }
@@ -127,6 +152,8 @@ function validateOne(step: StepLike, path: string, issues: ValidationIssue[]): v
         issues.push({ path: `${path}.subject`, message: t('conditionSubjectRequired') })
       }
       if (c.subject !== 'message_content' && !nonEmpty(c.operand)) {
+        issues.push({ path: `${path}.operand`, message: t('conditionOperandRequired') })
+      } else if (c.subject === 'contact_field' && !ALLOWED_CONDITION_FIELDS.has(String(c.operand))) {
         issues.push({ path: `${path}.operand`, message: t('conditionOperandRequired') })
       }
       if (

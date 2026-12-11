@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -12,12 +12,7 @@ const t = getT('Api')
  * page (`/flows/[id]/runs`) to give the owner end-to-end visibility
  * into what the bot did with each customer.
  *
- * RLS does the ownership check (flow_runs has a `user_id` policy);
- * we also gate on the per-account beta flag so the route 404s for
- * non-beta accounts matching the rest of /api/flows.
- *
- * Limited to the 50 most recent runs. Pagination can come later;
- * the dashboard surface here is for debugging, not heavy querying.
+ * Limited to the 50 most recent runs.
  */
 export async function GET(
   _request: Request,
@@ -25,38 +20,40 @@ export async function GET(
 ) {
   const { id } = await context.params
 
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) {
-    return NextResponse.json({ error: t('common.unauthorized') }, { status: 401 })
+  let supabase
+  let accountId: string
+  try {
+    const ctx = await getCurrentAccount()
+    supabase = ctx.supabase
+    accountId = ctx.accountId
+  } catch (err) {
+    return toErrorResponse(err)
   }
 
-  // Confirm flow exists + caller owns it (RLS does this) before doing
-  // the run query — gives us a clean 404 instead of empty array.
+  // Confirm flow exists + caller's account owns it before querying runs.
   const { data: flow } = await supabase
     .from('flows')
     .select('id, name')
     .eq('id', id)
+    .eq('account_id', accountId)
     .maybeSingle()
   if (!flow) {
     return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
   }
 
-  // Pull runs + each run's contact name + each run's events. Two
-  // joined selects keep the round-trip count to the runs query + one
-  // per-run events query.
+  // Pull runs + each run's contact name + each run's events.
   const { data: runs, error: runsErr } = await supabase
     .from('flow_runs')
     .select(
       'id, status, current_node_key, started_at, last_advanced_at, ended_at, end_reason, vars, reprompt_count, contact:contacts(id, name, phone)',
     )
     .eq('flow_id', id)
+    .eq('account_id', accountId)
     .order('started_at', { ascending: false })
     .limit(50)
   if (runsErr) {
-    return NextResponse.json({ error: runsErr.message }, { status: 500 })
+    console.error('[flows-runs] fetch failed:', runsErr)
+    return NextResponse.json({ error: 'Failed to load flow runs' }, { status: 500 })
   }
 
   const runIds = (runs ?? []).map((r) => (r as { id: string }).id)

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { addContactTagAndDispatch } from '@/lib/contacts/tag-events';
 import {
   ContactTagWriteError,
@@ -29,6 +30,10 @@ export async function POST(
 ) {
   try {
     const ctx = await requireRole('agent');
+    const userLimit = checkRateLimit(`contact-tag:user:${ctx.userId}`, { limit: 60, windowMs: 60_000 });
+    if (!userLimit.success) return rateLimitResponse(userLimit);
+    const acctLimit = checkRateLimit(`contact-tag:acct:${ctx.accountId}`, { limit: 180, windowMs: 60_000 });
+    if (!acctLimit.success) return rateLimitResponse(acctLimit);
     const { id: contactId } = await params;
     const tagId = await readTagId(request);
     if (!tagId) {
@@ -57,6 +62,10 @@ export async function DELETE(
 ) {
   try {
     const ctx = await requireRole('agent');
+    const userLimit = checkRateLimit(`contact-tag:user:${ctx.userId}`, { limit: 60, windowMs: 60_000 });
+    if (!userLimit.success) return rateLimitResponse(userLimit);
+    const acctLimit = checkRateLimit(`contact-tag:acct:${ctx.accountId}`, { limit: 180, windowMs: 60_000 });
+    if (!acctLimit.success) return rateLimitResponse(acctLimit);
     const { id: contactId } = await params;
     const tagId = await readTagId(request);
     if (!tagId) {

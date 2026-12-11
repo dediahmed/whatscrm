@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import {
   ForbiddenError,
@@ -7,6 +6,7 @@ import {
   requireRole,
   toErrorResponse,
 } from '@/lib/auth/account'
+import { secretDb } from '@/lib/supabase/secret-client'
 import {
   getSubscribedApps,
   listWabaPhoneNumbers,
@@ -32,29 +32,6 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
-
-/**
- * Resolve the caller's account_id from their profile. Inlined here
- * (rather than going through `@/lib/auth/account.getCurrentAccount`)
- * because the GET handler wants to return shaped 200s for every
- * non-auth failure mode, not throw — keeping the helper minimal lets
- * the existing response branches stay as-is.
- *
- * Returns null if the user has no profile or no account; callers
- * should treat that the same as "not connected".
- */
-async function resolveAccountId(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  userId: string,
-): Promise<string | null> {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('account_id')
-    .eq('user_id', userId)
-    .maybeSingle()
-  if (error || !data?.account_id) return null
-  return data.account_id as string
-}
 
 // Lazy-initialised service-role client. We need it to detect a
 // phone_number_id already claimed by a *different* user — under RLS,
@@ -108,32 +85,14 @@ function metaFailure(err: unknown, step: MetaConnectStep, ctx: MetaErrorContext)
  */
 export async function GET() {
   try {
-    const supabase = await createClient()
+    const { supabase, accountId, userId } = await requireRole('admin')
 
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser()
+    const limit = checkRateLimit(`whatsapp-admin:${userId}`, RATE_LIMITS.whatsappAdmin)
+    if (!limit.success) return rateLimitResponse(limit)
 
-    if (authError || !user) {
-      return NextResponse.json({ error: t('common.unauthorized') }, { status: 401 })
-    }
-
-    const accountId = await resolveAccountId(supabase, user.id)
-    if (!accountId) {
-      return NextResponse.json(
-        {
-          connected: false,
-          reason: 'no_account',
-          message: t('common.profileNotLinked'),
-        },
-        { status: 200 },
-      )
-    }
-
-    const { data: config, error: configError } = await supabase
+    const { data: config, error: configError } = await secretDb(supabase)
       .from('whatsapp_config')
-      .select('phone_number_id, waba_id, access_token, status')
+      .select('id, phone_number_id, waba_id, access_token, verify_token, status, registered_at, subscribed_apps_at, last_registration_error, mirror_inbound_media, updated_at')
       .eq('account_id', accountId)
       .maybeSingle()
 
@@ -150,10 +109,24 @@ export async function GET() {
         {
           connected: false,
           reason: 'no_config',
+          config: null,
           message: t('whatsappConfig.noConfig'),
         },
         { status: 200 }
       )
+    }
+
+    const safeConfig = {
+      id: config.id,
+      phone_number_id: config.phone_number_id,
+      waba_id: config.waba_id,
+      status: config.status,
+      registered_at: config.registered_at ?? null,
+      subscribed_apps_at: config.subscribed_apps_at ?? null,
+      last_registration_error: config.last_registration_error ?? null,
+      mirror_inbound_media: config.mirror_inbound_media !== false,
+      has_access_token: Boolean(config.access_token),
+      has_verify_token: Boolean(config.verify_token),
     }
 
     // Try to decrypt the stored token with the current ENCRYPTION_KEY.
@@ -168,6 +141,7 @@ export async function GET() {
           connected: false,
           reason: 'token_corrupted',
           needs_reset: true,
+          config: safeConfig,
           message:
             t('whatsappConfig.tokenCorrupted'),
         },
@@ -192,6 +166,7 @@ export async function GET() {
         {
           connected: false,
           reason: 'meta_api_error',
+          config: safeConfig,
           message: explained.summary,
           meta: metaErrorPayload(explained),
         },
@@ -232,10 +207,14 @@ export async function GET() {
 
     return NextResponse.json({
       connected: true,
+      config: safeConfig,
       phone_info: phoneInfo,
       waba_subscription: wabaSubscription,
     })
   } catch (error) {
+    if (error instanceof UnauthorizedError || error instanceof ForbiddenError) {
+      return toErrorResponse(error)
+    }
     console.error('Error in WhatsApp config GET:', error)
     return NextResponse.json(
       { connected: false, reason: 'unknown', message: t('common.internalServerError') },
@@ -389,7 +368,8 @@ export async function POST(request: Request) {
     // around), and we need the stored verify_token — the settings form
     // never shows it, so a save that leaves the field blank must keep it
     // rather than null it out.
-    const { data: existing } = await supabase
+    const configDb = secretDb(supabase)
+    const { data: existing } = await configDb
       .from('whatsapp_config')
       .select('id, registered_at, phone_number_id, verify_token')
       .eq('account_id', accountId)
@@ -510,7 +490,7 @@ export async function POST(request: Request) {
     }
 
     if (existing) {
-      const { error: updateError } = await supabase
+      const { error: updateError } = await configDb
         .from('whatsapp_config')
         .update(baseRow)
         .eq('account_id', accountId)
@@ -527,7 +507,7 @@ export async function POST(request: Request) {
       // (NOT NULL post-017, UNIQUE so duplicates trip the constraint
       // up-front), `user_id` is the audit column identifying which
       // member of the account saved the config.
-      const { error: insertError } = await supabase
+      const { error: insertError } = await configDb
         .from('whatsapp_config')
         .insert({
           account_id: accountId,
@@ -586,11 +566,55 @@ export async function POST(request: Request) {
  * Used by the "Reset Configuration" button to recover from a corrupted
  * encrypted token (mismatched ENCRYPTION_KEY across environments).
  */
+export async function PATCH(request: Request) {
+  try {
+    const { supabase, accountId, userId } = await requireRole('admin')
+
+    const limit = checkRateLimit(`whatsapp-admin:${userId}`, RATE_LIMITS.whatsappAdmin)
+    if (!limit.success) return rateLimitResponse(limit)
+
+    const body = await request.json().catch(() => null)
+    if (!body || typeof body !== 'object' || typeof body.mirror_inbound_media !== 'boolean') {
+      return NextResponse.json(
+        { error: t('common.invalidRequestBody') },
+        { status: 400 },
+      )
+    }
+
+    const { error: updateError } = await secretDb(supabase)
+      .from('whatsapp_config')
+      .update({
+        mirror_inbound_media: body.mirror_inbound_media,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('account_id', accountId)
+
+    if (updateError) {
+      console.error('Error updating mirror_inbound_media:', updateError)
+      return NextResponse.json(
+        { error: t('whatsappConfig.updateFailed') },
+        { status: 500 },
+      )
+    }
+
+    return NextResponse.json({
+      success: true,
+      mirror_inbound_media: body.mirror_inbound_media,
+    })
+  } catch (error) {
+    if (error instanceof UnauthorizedError || error instanceof ForbiddenError) {
+      return toErrorResponse(error)
+    }
+    console.error('Error in WhatsApp config PATCH:', error)
+    return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
+  }
+}
+
 export async function DELETE() {
   try {
     const { supabase, accountId } = await requireRole('admin')
 
-    const { error: deleteError } = await supabase
+    const { error: deleteError } = await secretDb(supabase)
       .from('whatsapp_config')
       .delete()
       .eq('account_id', accountId)

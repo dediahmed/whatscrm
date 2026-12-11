@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { requireRole, toErrorResponse } from "@/lib/auth/account";
@@ -8,7 +9,19 @@ import {
   getGoogleRedirectUri,
 } from "@/lib/integrations/google-sheets-client";
 import { decrypt, encrypt } from "@/lib/whatsapp/encryption";
-import { OAUTH_STATE_COOKIE } from "../auth/route";
+import {
+  checkRateLimit,
+  rateLimitResponse,
+  RATE_LIMITS,
+} from "@/lib/rate-limit";
+import { GOOGLE_OAUTH_STATE_AAD, OAUTH_STATE_COOKIE } from "../auth/route";
+
+function timingSafeStringEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 const MAX_STATE_AGE_MS = 15 * 60 * 1000;
 
@@ -26,6 +39,10 @@ function redirectWithStatus(request: NextRequest, query: string) {
 export async function GET(request: NextRequest) {
   try {
     const ctx = await requireRole("admin");
+
+    const limit = checkRateLimit(`admin:gsCallback:${ctx.userId}`, RATE_LIMITS.adminAction);
+    if (!limit.success) return rateLimitResponse(limit);
+
     const { searchParams } = new URL(request.url);
 
     const oauthErr = searchParams.get("error");
@@ -51,18 +68,23 @@ export async function GET(request: NextRequest) {
       iat?: number;
     };
     try {
-      parsedState = JSON.parse(decrypt(rawState)) as typeof parsedState;
+      parsedState = JSON.parse(
+        decrypt(rawState, { aad: GOOGLE_OAUTH_STATE_AAD, allowLegacy: false }),
+      ) as typeof parsedState;
     } catch {
       return redirectWithStatus(request, "sheets_error=invalid_state");
     }
 
+    const stateAgeMs =
+      typeof parsedState.iat === "number" ? Date.now() - parsedState.iat : -1;
     if (
       !parsedState.nonce ||
-      parsedState.nonce !== cookieNonce ||
+      !timingSafeStringEqual(parsedState.nonce, cookieNonce) ||
       parsedState.userId !== ctx.userId ||
       parsedState.accountId !== ctx.accountId ||
-      typeof parsedState.iat !== "number" ||
-      Date.now() - parsedState.iat > MAX_STATE_AGE_MS
+      !Number.isFinite(stateAgeMs) ||
+      stateAgeMs < 0 ||
+      stateAgeMs > MAX_STATE_AGE_MS
     ) {
       return redirectWithStatus(request, "sheets_error=invalid_state");
     }
@@ -74,13 +96,17 @@ export async function GET(request: NextRequest) {
     const db = supabaseAdmin();
     const { data: existing } = await db
       .from("google_sheets_integrations")
-      .select("refresh_token_encrypted")
+      .select("google_email, refresh_token_encrypted")
       .eq("account_id", ctx.accountId)
       .maybeSingle();
 
+    const sameGoogleAccount =
+      Boolean(googleEmail) && existing?.google_email === googleEmail;
     const refreshTokenEncrypted = tokens.refresh_token
       ? encrypt(tokens.refresh_token)
-      : existing?.refresh_token_encrypted ?? null;
+      : sameGoogleAccount
+        ? existing?.refresh_token_encrypted ?? null
+        : null;
 
     if (!refreshTokenEncrypted) {
       return redirectWithStatus(request, "sheets_error=missing_refresh_token");

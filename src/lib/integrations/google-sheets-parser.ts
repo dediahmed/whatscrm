@@ -147,10 +147,12 @@ export const GOOGLE_SHEETS_EXAMPLE_ROWS: readonly (readonly string[])[] = [
 ];
 
 function csvEscape(cell: string): string {
-  if (/[",\r\n]/.test(cell)) {
-    return `"${cell.replace(/"/g, '""')}"`;
+  const isPurePhone = /^\+[0-9]{6,15}$/.test(cell.trim());
+  const safe = !isPurePhone && /^[\t\r\n]*[=+\-@]/.test(cell) ? `'${cell}` : cell;
+  if (/[",\r\n]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
   }
-  return cell;
+  return safe;
 }
 
 export function buildGoogleSheetsExampleCsv(): string {
@@ -376,13 +378,13 @@ export function parseGoogleSheetValues(
     const parsedPhone = phone ? parseInternationalPhone(phone) : null;
     const normalizedPhone = parsedPhone ? normalizePhone(phone) : null;
 
-    const orderIdRaw = cell(rawRow, "order_id");
-    const orderTitleRaw = cell(rawRow, "order_title");
+    const orderIdRaw = cell(rawRow, "order_id").slice(0, 128);
+    const orderTitleRaw = cell(rawRow, "order_title").slice(0, 200);
     const orderAmountRaw = cell(rawRow, "order_amount");
     const orderCurrencyRaw = cell(rawRow, "order_currency").toUpperCase();
     const orderStatusRaw = cell(rawRow, "order_status");
     const orderDateRaw = cell(rawRow, "order_date");
-    const orderNotesRaw = cell(rawRow, "order_notes");
+    const orderNotesRaw = cell(rawRow, "order_notes").slice(0, 2000);
 
     let order: ParsedSheetOrder | null = null;
     if (orderIdRaw || orderTitleRaw || orderAmountRaw) {
@@ -417,10 +419,12 @@ export function parseGoogleSheetValues(
       rowNumber: i + 1,
       phone,
       normalizedPhone,
-      name: cell(rawRow, "name") || undefined,
-      email: cell(rawRow, "email") || undefined,
-      company: cell(rawRow, "company") || undefined,
-      tagNames: parseTagCell(cell(rawRow, "tags")),
+      name: cell(rawRow, "name").slice(0, 200) || undefined,
+      email: cell(rawRow, "email").slice(0, 254) || undefined,
+      company: cell(rawRow, "company").slice(0, 200) || undefined,
+      tagNames: parseTagCell(cell(rawRow, "tags"))
+        .slice(0, 25)
+        .map((tag) => tag.slice(0, 64)),
       order,
     });
   }

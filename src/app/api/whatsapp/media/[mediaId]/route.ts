@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account'
+import { secretDb } from '@/lib/supabase/secret-client'
 import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
@@ -7,59 +8,48 @@ import { getT } from '@/lib/i18n/translate'
 import { mediaProxyHeaders } from '@/lib/media/proxy-response-headers'
 
 const t = getT('Api')
+const NUMERIC_MEDIA_ID_RE = /^\d{1,64}$/
 
 export async function GET(
-  request: Request,
+  _request: Request,
   { params }: { params: Promise<{ mediaId: string }> }
 ) {
   try {
     const { mediaId } = await params
 
-    if (!mediaId) {
+    if (!mediaId || !NUMERIC_MEDIA_ID_RE.test(mediaId)) {
       return NextResponse.json(
         { error: t('media.idRequired') },
         { status: 400 }
       )
     }
 
-    const supabase = await createClient()
+    const { supabase, accountId, userId } = await getCurrentAccount()
 
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser()
-
-    if (authError || !user) {
-      return NextResponse.json(
-        { error: t('common.unauthorized') },
-        { status: 401 }
-      )
-    }
-
-    const limit = checkRateLimit(`whatsapp-media:${user.id}`, RATE_LIMITS.whatsappMedia)
+    const limit = checkRateLimit(`whatsapp-media:${userId}`, RATE_LIMITS.whatsappMedia)
     if (!limit.success) return rateLimitResponse(limit)
 
-    // Resolve the caller's account_id — whatsapp_config is one-per-
-    // account post-multi-user, so a teammate fetching media for a
-    // conversation in the shared inbox needs the account's config,
-    // not their personal (non-existent) row.
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('account_id')
-      .eq('user_id', user.id)
+    // Verify this media ID belongs to a message inside the caller's account
+    // before spending a Meta API fetch or proxying under a shared portfolio token.
+    const { data: ownedMessage } = await supabase
+      .from('messages')
+      .select('id, conversations!inner(account_id)')
+      .eq('conversations.account_id', accountId)
+      .eq('media_url', `/api/whatsapp/media/${mediaId}`)
+      .limit(1)
       .maybeSingle()
-    const accountId = profile?.account_id as string | undefined
-    if (!accountId) {
+
+    if (!ownedMessage) {
       return NextResponse.json(
-        { error: t('common.profileNotLinked') },
-        { status: 403 },
+        { error: t('common.notFound') },
+        { status: 404 }
       )
     }
 
-    // Fetch and decrypt WhatsApp config
-    const { data: config, error: configError } = await supabase
+    // Fetch and decrypt WhatsApp config via service role.
+    const { data: config, error: configError } = await secretDb(supabase)
       .from('whatsapp_config')
-      .select('*')
+      .select('access_token')
       .eq('account_id', accountId)
       .single()
 
@@ -86,6 +76,12 @@ export async function GET(
       headers: mediaProxyHeaders(mediaId, contentType || mediaInfo.mimeType),
     })
   } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.name === 'UnauthorizedError' || error.name === 'ForbiddenError')
+    ) {
+      return toErrorResponse(error)
+    }
     console.error('Error in WhatsApp media GET:', error)
     return NextResponse.json(
       { error: t('media.fetchFailed') },

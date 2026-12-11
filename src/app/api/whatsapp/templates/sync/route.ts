@@ -6,6 +6,7 @@ import {
   toErrorResponse,
 } from '@/lib/auth/account'
 import { decrypt } from '@/lib/whatsapp/encryption'
+import { secretDb } from '@/lib/supabase/secret-client'
 import { normalizeStatus } from '@/lib/whatsapp/template-status-normalize'
 import type { TemplateButton, TemplateSampleValues } from '@/types'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
@@ -142,7 +143,7 @@ export async function POST() {
     const limit = checkRateLimit(`whatsapp-admin:${userId}`, RATE_LIMITS.whatsappAdmin)
     if (!limit.success) return rateLimitResponse(limit)
 
-    const { data: config, error: configError } = await supabase
+    const { data: config, error: configError } = await secretDb(supabase)
       .from('whatsapp_config')
       .select('*')
       .eq('account_id', accountId)
@@ -256,10 +257,11 @@ export async function POST() {
       const existing = matches?.[0]
 
       if (lookupErr) {
+        console.error('[templates/sync] lookup error:', lookupErr)
         errors.push({
           name: t.name,
           language: t.language,
-          message: lookupErr.message,
+          message: 'Database lookup failed',
         })
         continue
       }
@@ -270,10 +272,11 @@ export async function POST() {
           .update(row)
           .eq('id', existing.id)
         if (updErr) {
+          console.error('[templates/sync] update error:', updErr)
           errors.push({
             name: t.name,
             language: t.language,
-            message: updErr.message,
+            message: 'Database update failed',
           })
         } else {
           updated++
@@ -283,10 +286,11 @@ export async function POST() {
           .from('message_templates')
           .insert({ ...row, user_id: userId })
         if (insErr) {
+          console.error('[templates/sync] insert error:', insErr)
           errors.push({
             name: t.name,
             language: t.language,
-            message: insErr.message,
+            message: 'Database insert failed',
           })
         } else {
           inserted++
@@ -303,8 +307,6 @@ export async function POST() {
       truncated: pageCount >= PAGE_CAP && nextUrl !== null,
     })
   } catch (error) {
-    // Auth failures map to 401/403 rather than being folded into the
-    // generic 500 below, which surfaces `error.message` as a sync failure.
     if (
       error instanceof UnauthorizedError ||
       error instanceof ForbiddenError
@@ -313,10 +315,7 @@ export async function POST() {
     }
     console.error('Error syncing WhatsApp templates:', error)
     return NextResponse.json(
-      {
-        error:
-          error instanceof Error ? error.message : t('templates.syncFailed'),
-      },
+      { error: t('templates.syncFailed') },
       { status: 500 },
     )
   }

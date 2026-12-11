@@ -112,19 +112,39 @@ vi.mock('@supabase/supabase-js', () => ({
           }
         case 'broadcast_recipients':
           return {
-            select: () => ({
-              eq: () => ({
-                eq: () => ({
-                  order: () => ({
-                    limit: () =>
-                      Promise.resolve({ data: [], error: null }),
-                  }),
+            select: () => {
+              const res = {
+                data: h.state.broadcastRecipient
+                  ? [{ id: h.state.broadcastRecipient.id }]
+                  : [],
+                error: null,
+              }
+              const secondEq = Object.assign(Promise.resolve(res), {
+                order: () => ({
+                  limit: () => Promise.resolve({ data: [], error: null }),
                 }),
-              }),
-            }),
-            update: (patch: Record<string, unknown>) => ({
-              eq: () => ({
+              })
+              return {
+                eq: () => ({
+                  eq: () => secondEq,
+                }),
+              }
+            },
+            update: (patch: Record<string, unknown>) => {
+              const chain = {
+                eq: () => chain,
                 in: (_column: string, allowed: string[]) => ({
+                  in: (_c2: string, allowed2: string[]) => ({
+                    select: () => {
+                      const row = h.state.broadcastRecipient
+                      const matches = !!row && allowed2.includes(row.status)
+                      if (matches) h.state.recipientUpdates.push(patch)
+                      return Promise.resolve({
+                        data: matches ? [{ id: row!.id }] : [],
+                        error: null,
+                      })
+                    },
+                  }),
                   select: () => {
                     const row = h.state.broadcastRecipient
                     const matches = !!row && allowed.includes(row.status)
@@ -135,8 +155,9 @@ vi.mock('@supabase/supabase-js', () => ({
                     })
                   },
                 }),
-              }),
-            }),
+              }
+              return chain
+            },
           }
         case 'contacts':
           // Three chains land here, all from findOrCreateContact:
@@ -959,6 +980,7 @@ describe('template-lifecycle webhooks: WABA id is threaded to the handler (#534)
     const mockHandle = vi.mocked(handleTemplateWebhookChange)
     expect(mockHandle).toHaveBeenCalledTimes(1)
     expect(mockHandle.mock.calls[0][0]).toEqual({
+      accountId: 'acc-1',
       field: 'message_template_status_update',
       value,
       wabaId: 'WABA-1',

@@ -176,6 +176,12 @@ export function Step2SelectAudience({
     const selected = e.target.files?.[0];
     if (!selected) return;
 
+    if (selected.size > 5 * 1024 * 1024) {
+      toast.error('CSV file exceeds 5 MB limit');
+      e.target.value = '';
+      return;
+    }
+
     const result = parseBroadcastCsv(await selected.text());
 
     if (!result.ok) {

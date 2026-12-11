@@ -1,7 +1,7 @@
 import { NextResponse, after } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption'
-import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api'
+import { getMediaUrl } from '@/lib/whatsapp/meta-api'
 import { mirrorInboundMedia } from '@/lib/whatsapp/mirror-inbound-media'
 import { normalizePhone } from '@/lib/whatsapp/phone-utils'
 import {
@@ -32,6 +32,9 @@ import {
   isTemplateWebhookField,
 } from '@/lib/whatsapp/template-webhook'
 import { applyMessageStatus } from '@/lib/whatsapp/message-status-sync'
+import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
+
+const WEBHOOK_GET_LIMIT = { limit: 120, windowMs: 60_000 }
 
 // The `after()` callback in POST runs within this route's max duration.
 // Inbound processing can fan out to per-media Meta verification calls, so
@@ -46,7 +49,8 @@ function supabaseAdmin() {
   if (!_adminClient) {
     _adminClient = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
+      process.env.SUPABASE_SERVICE_ROLE_KEY!,
+      { auth: { autoRefreshToken: false, persistSession: false } },
     )
   }
   return _adminClient
@@ -160,6 +164,10 @@ interface WhatsAppWebhookEntry {
 // GET - Webhook verification
 export async function GET(request: Request) {
   try {
+    const ip = getClientIp(request)
+    const limit = checkRateLimit(`wa-webhook-get:${ip}`, WEBHOOK_GET_LIMIT)
+    if (!limit.success) return rateLimitResponse(limit)
+
     const { searchParams } = new URL(request.url)
     const mode = searchParams.get('hub.mode')
     const challenge = searchParams.get('hub.challenge')
@@ -222,7 +230,10 @@ export async function GET(request: Request) {
       // Return challenge as plain text
       return new Response(challenge, {
         status: 200,
-        headers: { 'Content-Type': 'text/plain' },
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'X-Content-Type-Options': 'nosniff',
+        },
       })
     }
 
@@ -331,11 +342,22 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
       // needs it to resolve the owning account when the template has
       // no local row yet (#534).
       if (isTemplateWebhookField(change.field)) {
+        let resolvedAccountId: string | undefined
+        if (entry.id) {
+          const { data: wabaConfigs } = await supabaseAdmin()
+            .from('whatsapp_config')
+            .select('account_id')
+            .eq('waba_id', entry.id)
+          if (wabaConfigs && wabaConfigs.length === 1) {
+            resolvedAccountId = wabaConfigs[0].account_id as string
+          }
+        }
         await handleTemplateWebhookChange(
           {
             field: change.field,
             value: change.value as unknown,
             wabaId: entry.id,
+            accountId: resolvedAccountId,
           },
           supabaseAdmin(),
         )
@@ -466,19 +488,19 @@ async function handleStatusUpdate(
   // endpoint can't delay the broadcast_recipients update.
 
   // 2) Mirror onto broadcast_recipients via whatsapp_message_id
-  //    (added in migration 003). The aggregate trigger on
-  //    broadcast_recipients re-derives the parent broadcast's
-  //    sent/delivered/read/failed counts automatically.
+  //    (added in migration 003), strictly scoped to statusAccountId.
+  if (!accountId) return
+  const occurredAt = metaTimestampToIso(status.timestamp) ?? new Date().toISOString()
   await applyBroadcastRecipientStatus(supabaseAdmin(), {
     whatsappMessageId: status.id,
     status: status.status,
-    occurredAt: new Date(parseInt(status.timestamp) * 1000).toISOString(),
+    occurredAt,
     failure,
+    accountId,
   })
 
   // 3) Webhook fan-out for messages we store (inbox / API sends).
   //    Runs last so a slow subscriber can't delay the mirrors above.
-  if (!accountId) return
   for (const advanced of advancedMessages) {
     await dispatchWebhookEvent(
       supabaseAdmin(),
@@ -710,7 +732,7 @@ async function processMessage(
         ? 'interactive' // template quick-reply tap (issue #478)
         : 'text'        // reaction, unknown → text fallback
 
-  const receivedAt = new Date(parseInt(message.timestamp) * 1000).toISOString()
+  const receivedAt = metaTimestampToIso(message.timestamp) ?? new Date().toISOString()
 
   // Idempotent insert. Meta retries webhook deliveries (a slow ack, a
   // transient 5xx), and each retry replays the exact same message.id. The
