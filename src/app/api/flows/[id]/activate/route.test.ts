@@ -17,7 +17,7 @@ vi.mock('@/lib/auth/account', async () => {
   }
 })
 
-vi.mock('@/lib/flows/admin-client', async () => {
+vi.mock('@/lib/supabase/admin', async () => {
   const { createFakeDb } = await import('@/lib/flows/fake-db.test-helper')
   return { supabaseAdmin: () => createFakeDb(h.tables as FakeTables) }
 })

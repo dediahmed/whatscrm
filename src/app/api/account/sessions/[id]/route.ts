@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { getCurrentAccount, toErrorResponse } from "@/lib/auth/account";
 import { getCurrentSessionId } from "@/lib/auth/sessions";
-import { supabaseAdmin } from "@/lib/flows/admin-client";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getT } from "@/lib/i18n/translate";
 import {
   checkRateLimit,

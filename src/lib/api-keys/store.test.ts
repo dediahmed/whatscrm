@@ -6,7 +6,7 @@ const lookup = vi.hoisted(() => ({
   result: { data: null as unknown, error: null as unknown },
 }));
 
-vi.mock('@/lib/flows/admin-client', () => ({
+vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => {
     const builder = {
       select: () => builder,

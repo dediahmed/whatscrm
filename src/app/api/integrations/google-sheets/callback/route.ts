@@ -2,7 +2,7 @@ import crypto from "crypto";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { requireRole, toErrorResponse } from "@/lib/auth/account";
-import { supabaseAdmin } from "@/lib/flows/admin-client";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import {
   exchangeGoogleCode,
   fetchGoogleUserEmail,

@@ -10,7 +10,14 @@
  */
 
 import { isBusinessScopedUserId } from './wa-identity'
+import type {
+  InteractiveButton,
+  InteractiveListRow,
+  InteractiveListSection,
+} from './interactive'
 import { getT } from '@/lib/i18n/translate'
+
+export type { InteractiveButton, InteractiveListRow, InteractiveListSection }
 
 const ti = getT('Validation.interactive')
 
@@ -116,6 +123,62 @@ async function throwMetaError(response: Response, fallback: string): Promise<nev
   throw await readMetaError(response, fallback)
 }
 
+interface MetaFetchOptions {
+  method?: string
+  headers?: Record<string, string>
+  body?: BodyInit
+  signal?: AbortSignal
+  fallbackError?: (status: number) => string
+}
+
+async function metaFetch(
+  url: string,
+  accessToken: string,
+  options: MetaFetchOptions = {},
+): Promise<Response> {
+  const { headers, fallbackError, ...rest } = options
+  const response = await fetch(url, {
+    ...rest,
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      ...headers,
+    },
+  })
+  if (!response.ok) {
+    await throwMetaError(
+      response,
+      fallbackError ? fallbackError(response.status) : `Meta API error: ${response.status}`,
+    )
+  }
+  return response
+}
+
+async function metaFetchJson<T = unknown>(
+  url: string,
+  accessToken: string,
+  options: MetaFetchOptions = {},
+): Promise<T> {
+  const response = await metaFetch(url, accessToken, options)
+  return (await response.json()) as T
+}
+
+async function metaPostMessage(
+  phoneNumberId: string,
+  accessToken: string,
+  body: Record<string, unknown>,
+): Promise<MetaSendResult> {
+  const data = await metaFetchJson<{ messages: { id: string }[] }>(
+    `${META_API_BASE}/${phoneNumberId}/messages`,
+    accessToken,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    },
+  )
+  return { messageId: data.messages[0].id }
+}
+
 // ============================================================
 // Phone number / account
 // ============================================================
@@ -134,13 +197,7 @@ export async function verifyPhoneNumber(
 ): Promise<MetaPhoneInfo> {
   const { phoneNumberId, accessToken } = args
   const url = `${META_API_BASE}/${phoneNumberId}?fields=id,display_phone_number,verified_name,quality_rating`
-  const response = await fetch(url, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
-  return response.json()
+  return metaFetchJson<MetaPhoneInfo>(url, accessToken)
 }
 
 export async function getPhoneNumberHealth(
@@ -267,14 +324,9 @@ export async function subscribeWabaToApp(
   args: SubscribeWabaToAppArgs
 ): Promise<void> {
   const { wabaId, accessToken } = args
-  const url = `${META_API_BASE}/${wabaId}/subscribed_apps`
-  const response = await fetch(url, {
+  await metaFetch(`${META_API_BASE}/${wabaId}/subscribed_apps`, accessToken, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${accessToken}` },
   })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
 }
 
 export interface ListWabaPhoneNumbersArgs {
@@ -306,16 +358,10 @@ export async function listWabaPhoneNumbers(
   let url: string | undefined =
     `${META_API_BASE}/${wabaId}/phone_numbers?fields=id,display_phone_number,verified_name&limit=100`
   for (let page = 0; url && page < 5; page++) {
-    const response = await fetch(url, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    })
-    if (!response.ok) {
-      await throwMetaError(response, `Meta API error: ${response.status}`)
-    }
-    const data = (await response.json()) as {
+    const data: {
       data?: WabaPhoneNumber[]
       paging?: { next?: string }
-    }
+    } = await metaFetchJson(url, accessToken)
     out.push(...(data.data ?? []))
     url = data.paging?.next
   }
@@ -344,14 +390,10 @@ export async function getSubscribedApps(
   args: GetSubscribedAppsArgs
 ): Promise<SubscribedApp[]> {
   const { wabaId, accessToken } = args
-  const url = `${META_API_BASE}/${wabaId}/subscribed_apps`
-  const response = await fetch(url, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
-  const data = (await response.json()) as { data?: SubscribedApp[] }
+  const data = await metaFetchJson<{ data?: SubscribedApp[] }>(
+    `${META_API_BASE}/${wabaId}/subscribed_apps`,
+    accessToken,
+  )
   return data.data ?? []
 }
 
@@ -395,7 +437,6 @@ export async function sendTextMessage(
   args: SendTextMessageArgs
 ): Promise<MetaSendResult> {
   const { phoneNumberId, accessToken, to, text, contextMessageId } = args
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
   const body: Record<string, unknown> = {
     messaging_product: 'whatsapp',
     ...recipientFields(to),
@@ -405,19 +446,7 @@ export async function sendTextMessage(
   if (contextMessageId) {
     body.context = { message_id: contextMessageId }
   }
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify(body),
-  })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
-  const data = await response.json()
-  return { messageId: data.messages[0].id }
+  return metaPostMessage(phoneNumberId, accessToken, body)
 }
 
 export type MediaKind = 'image' | 'video' | 'document' | 'audio'
@@ -453,7 +482,6 @@ export async function sendMediaMessage(
 ): Promise<MetaSendResult> {
   const { phoneNumberId, accessToken, to, kind, link, caption, filename, contextMessageId } = args
   if (!link) throw new Error('sendMediaMessage requires a link.')
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
 
   // Audio accepts neither caption nor filename per Meta's spec — adding
   // either yields a 400. image/video/document accept a caption; only
@@ -470,19 +498,7 @@ export async function sendMediaMessage(
   }
   if (contextMessageId) body.context = { message_id: contextMessageId }
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify(body),
-  })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
-  const data = await response.json()
-  return { messageId: data.messages[0].id }
+  return metaPostMessage(phoneNumberId, accessToken, body)
 }
 
 import type { MessageTemplate } from '@/types'
@@ -587,19 +603,7 @@ export async function sendTemplateMessage(
     body.context = { message_id: contextMessageId }
   }
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify(body),
-  })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
-  const data = await response.json()
-  return { messageId: data.messages[0].id }
+  return metaPostMessage(phoneNumberId, accessToken, body)
 }
 
 // ============================================================
@@ -714,19 +718,15 @@ export async function submitMessageTemplate(
   args: SubmitMessageTemplateArgs
 ): Promise<SubmitMessageTemplateResult> {
   const { wabaId, accessToken, payload } = args
-  const url = `${META_API_BASE}/${wabaId}/message_templates`
-  const response = await fetch(url, {
+  const data = await metaFetchJson<{
+    id?: string
+    status?: string
+    category?: string
+  }>(`${META_API_BASE}/${wabaId}/message_templates`, accessToken, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
-  const data = await response.json()
   if (!data?.id) {
     throw new Error('Meta accepted the template but returned no id.')
   }
@@ -767,17 +767,11 @@ export async function editMessageTemplate(
   const { metaTemplateId, accessToken, components, category } = args
   const body: Record<string, unknown> = { components }
   if (category) body.category = category
-  const response = await fetch(`${META_API_BASE}/${metaTemplateId}`, {
+  const response = await metaFetch(`${META_API_BASE}/${metaTemplateId}`, accessToken, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
   const data = await response.json().catch(() => ({}))
   return { success: data?.success !== false }
 }
@@ -840,25 +834,12 @@ export async function sendReactionMessage(
   args: SendReactionMessageArgs
 ): Promise<MetaSendResult> {
   const { phoneNumberId, accessToken, to, targetMessageId, emoji } = args
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify({
-      messaging_product: 'whatsapp',
-      ...recipientFields(to),
-      type: 'reaction',
-      reaction: { message_id: targetMessageId, emoji },
-    }),
+  return metaPostMessage(phoneNumberId, accessToken, {
+    messaging_product: 'whatsapp',
+    ...recipientFields(to),
+    type: 'reaction',
+    reaction: { message_id: targetMessageId, emoji },
   })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
-  const data = await response.json()
-  return { messageId: data.messages[0].id }
 }
 
 // ============================================================
@@ -891,13 +872,9 @@ export async function sendTypingIndicator(
   args: SendTypingIndicatorArgs
 ): Promise<void> {
   const { phoneNumberId, accessToken, messageId } = args
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
-  const response = await fetch(url, {
+  await metaFetch(`${META_API_BASE}/${phoneNumberId}/messages`, accessToken, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       messaging_product: 'whatsapp',
       status: 'read',
@@ -905,9 +882,6 @@ export async function sendTypingIndicator(
       typing_indicator: { type: 'text' },
     }),
   })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
 }
 
 // ============================================================
@@ -938,13 +912,6 @@ export const INTERACTIVE_LIMITS = {
   footerMaxLength: 60,
   headerTextMaxLength: 60,
 } as const
-
-export interface InteractiveButton {
-  /** Stable id sent back in the webhook when tapped (≤ 256 chars). */
-  id: string
-  /** Visible label (≤ 20 chars per Meta). */
-  title: string
-}
 
 export interface SendInteractiveButtonsArgs {
   phoneNumberId: string
@@ -1023,35 +990,7 @@ export async function sendInteractiveButtons(
   }
   if (contextMessageId) body.context = { message_id: contextMessageId }
 
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify(body),
-  })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
-  const data = await response.json()
-  return { messageId: data.messages[0].id }
-}
-
-export interface InteractiveListRow {
-  /** Stable id sent back in the webhook when tapped (≤ 200 chars). */
-  id: string
-  /** Visible row title (≤ 24 chars per Meta). */
-  title: string
-  /** Optional secondary line shown under the title (≤ 72 chars). */
-  description?: string
-}
-
-export interface InteractiveListSection {
-  /** Optional section header shown above its rows. */
-  title?: string
-  rows: InteractiveListRow[]
+  return metaPostMessage(phoneNumberId, accessToken, body)
 }
 
 export interface SendInteractiveListArgs {
@@ -1154,20 +1093,7 @@ export async function sendInteractiveList(
   }
   if (contextMessageId) body.context = { message_id: contextMessageId }
 
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify(body),
-  })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
-  const data = await response.json()
-  return { messageId: data.messages[0].id }
+  return metaPostMessage(phoneNumberId, accessToken, body)
 }
 
 function validateInteractiveBody(bodyText: string): void {
@@ -1240,14 +1166,14 @@ export async function getMediaUrl(
   if (!MEDIA_ID_RE.test(mediaId)) {
     throw new Error('Invalid media ID format')
   }
-  const response = await fetch(`${META_API_BASE}/${encodeURIComponent(mediaId)}`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
+  const data = await metaFetchJson<{
+    url?: string
+    mime_type?: string
+    file_size?: unknown
+  }>(`${META_API_BASE}/${encodeURIComponent(mediaId)}`, accessToken, {
     signal: AbortSignal.timeout(MEDIA_FETCH_TIMEOUT_MS),
+    fallbackError: (status) => `Media fetch failed: ${status}`,
   })
-  if (!response.ok) {
-    await throwMetaError(response, `Media fetch failed: ${response.status}`)
-  }
-  const data = await response.json()
   if (!data.url || typeof data.url !== 'string') {
     throw new Error('Media URL not found in Meta response')
   }

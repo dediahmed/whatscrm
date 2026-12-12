@@ -24,7 +24,7 @@ vi.mock("@/lib/auth/account", () => {
   };
 });
 
-vi.mock("@/lib/flows/admin-client", () => ({
+vi.mock("@/lib/supabase/admin", () => ({
   supabaseAdmin: () => ({ rpc }),
 }));
 

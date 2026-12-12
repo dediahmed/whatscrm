@@ -16,7 +16,7 @@ import {
   templateContentText,
   templateHeaderMediaUrl,
 } from '@/lib/whatsapp/template-body'
-import { supabaseAdmin } from './admin-client'
+import { supabaseAdmin } from '@/lib/supabase/admin'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('LibErrors')

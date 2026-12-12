@@ -121,7 +121,7 @@ function chain(table: string, op: string) {
   return api
 }
 
-vi.mock('@/lib/automations/admin-client', () => ({
+vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
     from: (table: string) => ({
       select: () => chain(table, 'select'),

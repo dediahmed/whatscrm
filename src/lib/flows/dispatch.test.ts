@@ -22,7 +22,7 @@ const h = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("./admin-client", () => {
+vi.mock("@/lib/supabase/admin", () => {
   function rows(table: string): unknown[] {
     if (table === "flow_runs") return h.state.activeRuns;
     if (table === "flows") return h.state.flows;

@@ -8,7 +8,7 @@ const h = vi.hoisted(() => ({
   sendButtons: vi.fn(async () => ({ whatsapp_message_id: "wamid.buttons" })),
 }));
 
-vi.mock("./admin-client", async () => {
+vi.mock("@/lib/supabase/admin", async () => {
   const { createFakeDb } = await import("./fake-db.test-helper");
   return { supabaseAdmin: () => createFakeDb(h.tables as FakeTables, h.failingTables) };
 });

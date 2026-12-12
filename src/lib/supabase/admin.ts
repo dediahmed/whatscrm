@@ -1,10 +1,13 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
-// Lazy, shared service-role client for automation engine work.
-// Mirrors the pattern used by the webhook handler
-// (src/app/api/whatsapp/webhook/route.ts).
 let _adminClient: SupabaseClient | null = null
 
+/**
+ * Lazy, shared service-role Supabase client for server-only paths that
+ * operate without a user session (webhooks, cron jobs, public API key
+ * auth, and secret-bearing tables whose direct `authenticated` grants
+ * are revoked).
+ */
 export function supabaseAdmin(): SupabaseClient {
   if (!_adminClient) {
     _adminClient = createClient(

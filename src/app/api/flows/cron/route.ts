@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
-import { supabaseAdmin } from '@/lib/flows/admin-client'
+import { supabaseAdmin } from '@/lib/supabase/admin'
 import { checkRunTimeout, markRunTimedOut } from '@/lib/flows/timeout'
 
 const TIMEOUT_SWEEP_PAGE_SIZE = 500

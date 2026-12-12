@@ -5,7 +5,7 @@ const h = vi.hoisted(() => ({
   calls: [] as { type: string; payload?: unknown; filters: [string, string, unknown][] }[],
 }));
 
-vi.mock("./admin-client", () => {
+vi.mock("@/lib/supabase/admin", () => {
   function builder() {
     const op = { type: "select", payload: undefined as unknown, filters: [] as [string, string, unknown][] };
     const b: Record<string, unknown> = {

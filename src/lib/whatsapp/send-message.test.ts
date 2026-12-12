@@ -182,7 +182,7 @@ vi.mock('@/lib/whatsapp/encryption', () => ({
   isLegacyFormat: () => false,
 }));
 
-vi.mock('@/lib/flows/admin-client', () => ({
+vi.mock('@/lib/supabase/admin', () => ({
   // Only used for the best-effort "pause active flow run" write.
   supabaseAdmin: () => ({
     from: () => ({
