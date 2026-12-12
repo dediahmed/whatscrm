@@ -4,6 +4,7 @@ import {
   mergeConsecutive,
   normalizeUsage,
   providerHttpError,
+  serializeOpenAiMessageContent,
   toNetworkError,
   type ProviderArgs,
 } from './shared'
@@ -27,8 +28,26 @@ interface OpenAiResponse {
  * Returns the raw assistant text + token usage (handoff parsing happens
  * in `generateReply`).
  */
+const REASONING_MODEL_RE = /^(gpt-5|o1|o3|o4)/i
+
 export async function generateOpenAi(args: ProviderArgs): Promise<ProviderResult> {
-  const { apiKey, model, systemPrompt, messages, timeoutMs } = args
+  const { apiKey, model, systemPrompt, messages, timeoutMs, effort } = args
+
+  const body: Record<string, unknown> = {
+    model,
+    messages: [
+      { role: 'system', content: systemPrompt },
+      ...mergeConsecutive(messages).map((m) => ({
+        role: m.role,
+        content: serializeOpenAiMessageContent(m),
+      })),
+    ],
+    max_completion_tokens:
+      effort === 'high' ? 4096 : effort === 'medium' ? 2048 : MAX_OUTPUT_TOKENS,
+  }
+  if (effort && REASONING_MODEL_RE.test(model.trim())) {
+    body.reasoning_effort = effort
+  }
 
   let res: Response
   try {
@@ -38,14 +57,7 @@ export async function generateOpenAi(args: ProviderArgs): Promise<ProviderResult
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          ...mergeConsecutive(messages),
-        ],
-        max_completion_tokens: MAX_OUTPUT_TOKENS,
-      }),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
     })
   } catch (err) {

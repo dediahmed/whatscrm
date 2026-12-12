@@ -12,6 +12,12 @@ import { embedTexts } from '@/lib/ai/embeddings'
 import { AiError, isAiProvider, type AiProvider } from '@/lib/ai/types'
 import { normalizeOpenAiCompatibleBaseUrl } from '@/lib/ai/providers/openai-compatible'
 import { canReuseStoredAiKey } from '@/lib/ai/stored-key'
+import {
+  deleteProviderCredential,
+  listConnectedProviders,
+  loadProviderCredential,
+  upsertProviderCredential,
+} from '@/lib/ai/provider-credentials'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -49,7 +55,14 @@ export async function GET() {
       )
     }
 
-    if (!data) return NextResponse.json({ configured: false })
+    if (!data) {
+      const connectedProviders = await listConnectedProviders(supabase, accountId)
+      return NextResponse.json({
+        configured: false,
+        connected_providers: connectedProviders,
+      })
+    }
+    const connectedProviders = await listConnectedProviders(supabase, accountId)
     // The keys are selected only to derive the has_* flags; neither is
     // returned to the client.
     const { api_key, embeddings_api_key, ...safe } = data
@@ -57,6 +70,7 @@ export async function GET() {
       configured: true,
       has_key: !!api_key,
       has_embeddings_key: !!embeddings_api_key,
+      connected_providers: connectedProviders,
       ...safe,
     })
   } catch (err) {
@@ -144,12 +158,16 @@ export async function POST(request: Request) {
 
     let apiKeyPlain: string
     let baseUrl: string | null = null
+    let reusedOtherProviderKey = false
+    const storedForProvider = !rawKey
+      ? await loadProviderCredential(supabase, accountId, provider)
+      : null
     if (provider === 'openai_compatible') {
       const candidate = baseUrlProvided
         ? requestedBaseUrl
         : existing?.provider === 'openai_compatible'
           ? (existing.base_url ?? '').trim()
-          : ''
+          : (storedForProvider?.baseUrl ?? '').trim()
       if (!candidate) return bad(t('ai.baseUrlRequired'))
       try {
         normalizeOpenAiCompatibleBaseUrl(candidate)
@@ -166,6 +184,16 @@ export async function POST(request: Request) {
       } catch {
         return bad(t('ai.storedKeyReenter'))
       }
+    } else if (
+      storedForProvider &&
+      canReuseStoredAiKey(
+        { provider: storedForProvider.provider, base_url: storedForProvider.baseUrl },
+        provider,
+        baseUrl,
+      )
+    ) {
+      apiKeyPlain = storedForProvider.apiKey
+      reusedOtherProviderKey = true
     } else {
       return bad(t('ai.apiKeyRequired'))
     }
@@ -224,7 +252,11 @@ export async function POST(request: Request) {
       }
     }
 
-    const encryptedKey = rawKey ? encrypt(rawKey, `ai-config-key:${accountId}`) : null
+    const keyToPersist = rawKey
+      ? encrypt(rawKey, `ai-config-key:${accountId}`)
+      : reusedOtherProviderKey
+        ? encrypt(apiKeyPlain, `ai-config-key:${accountId}`)
+        : null
     const shared: Record<string, unknown> = {
       provider,
       model,
@@ -246,7 +278,7 @@ export async function POST(request: Request) {
     if (existing) {
       const { error: upErr } = await configDb
         .from('ai_configs')
-        .update(encryptedKey ? { ...shared, api_key: encryptedKey } : shared)
+        .update(keyToPersist ? { ...shared, api_key: keyToPersist } : shared)
         .eq('account_id', accountId)
       if (upErr) {
         console.error('[ai/config POST] update error:', upErr)
@@ -259,7 +291,7 @@ export async function POST(request: Request) {
       const { error: insErr } = await configDb.from('ai_configs').insert({
         account_id: accountId,
         created_by: userId,
-        api_key: encryptedKey, // guaranteed non-null: rawKey required when no existing row
+        api_key: keyToPersist,
         ...shared,
       })
       if (insErr) {
@@ -270,6 +302,15 @@ export async function POST(request: Request) {
         )
       }
     }
+
+    await upsertProviderCredential(supabase, {
+      accountId,
+      userId,
+      provider,
+      model,
+      baseUrl,
+      plainApiKey: apiKeyPlain,
+    })
 
     return NextResponse.json({ success: true })
   } catch (err) {
@@ -283,9 +324,48 @@ export async function POST(request: Request) {
  * Removes the account's AI config (turns everything off and forgets the
  * key). Also used to recover from a corrupted encrypted key.
  */
-export async function DELETE() {
+export async function DELETE(request: Request) {
   try {
     const { supabase, accountId } = await requireRole('admin')
+    const url = new URL(request.url)
+    const providerParam = url.searchParams.get('provider')
+
+    if (providerParam) {
+      if (!isAiProvider(providerParam)) {
+        return bad(t('ai.providerInvalid'))
+      }
+      await deleteProviderCredential(supabase, accountId, providerParam)
+      // If the active ai_configs row uses this provider, switch to another connected
+      // provider if one exists or remove ai_configs.
+      const client = secretDb(supabase)
+      const { data: active } = await client
+        .from('ai_configs')
+        .select('provider')
+        .eq('account_id', accountId)
+        .maybeSingle()
+      if (active?.provider === providerParam) {
+        const remaining = await listConnectedProviders(supabase, accountId)
+        const nextProvider = remaining[0]
+        if (nextProvider) {
+          const nextCred = await loadProviderCredential(supabase, accountId, nextProvider.provider)
+          if (nextCred) {
+            await client
+              .from('ai_configs')
+              .update({
+                provider: nextCred.provider,
+                model: nextCred.model,
+                base_url: nextCred.baseUrl,
+                api_key: encrypt(nextCred.apiKey, `ai-config-key:${accountId}`),
+              })
+              .eq('account_id', accountId)
+            return NextResponse.json({ success: true })
+          }
+        }
+        await client.from('ai_configs').delete().eq('account_id', accountId)
+      }
+      return NextResponse.json({ success: true })
+    }
+
     const { error } = await secretDb(supabase)
       .from('ai_configs')
       .delete()
@@ -297,6 +377,7 @@ export async function DELETE() {
         { status: 500 },
       )
     }
+    await deleteProviderCredential(supabase, accountId)
     return NextResponse.json({ success: true })
   } catch (err) {
     return toErrorResponse(err)

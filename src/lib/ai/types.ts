@@ -8,6 +8,8 @@
 
 export type AiProvider = 'openai' | 'anthropic' | 'google' | 'openai_compatible'
 
+export type AiEffort = 'low' | 'medium' | 'high'
+
 export function isAiProvider(value: unknown): value is AiProvider {
   return (
     value === 'openai' ||
@@ -16,6 +18,22 @@ export function isAiProvider(value: unknown): value is AiProvider {
     value === 'openai_compatible'
   )
 }
+
+export function isAiEffort(value: unknown): value is AiEffort {
+  return value === 'low' || value === 'medium' || value === 'high'
+}
+
+export interface ChatAttachment {
+  kind: 'image' | 'pdf' | 'text' | 'audio' | 'kb'
+  name: string
+  mimeType: string
+  sizeBytes?: number
+  base64?: string
+  textContent?: string
+  kbDocId?: string
+}
+
+export type StoredChatAttachment = Omit<ChatAttachment, 'base64' | 'textContent'>
 
 /**
  * Account AI setup, decrypted and ready to use. Produced by
@@ -42,10 +60,11 @@ export interface AiConfig {
   embeddingsApiKey: string | null
 }
 
-/** A single conversation turn in the shape both providers accept. */
+/** A single conversation turn in the shape providers accept. */
 export interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
+  attachments?: ChatAttachment[]
 }
 
 /**

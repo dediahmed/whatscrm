@@ -1,4 +1,4 @@
-import { AiError, type AiUsage, type ChatMessage } from '../types'
+import { AiError, type AiEffort, type AiUsage, type ChatMessage } from '../types'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('LibErrors')
@@ -15,6 +15,7 @@ export interface ProviderArgs {
   timeoutMs: number
   /** Custom OpenAI-compatible base URL; omitted for native providers. */
   baseUrl?: string | null
+  effort?: AiEffort
 }
 
 /**
@@ -108,10 +109,59 @@ export function mergeConsecutive(messages: ChatMessage[]): ChatMessage[] {
   for (const m of messages) {
     const last = out[out.length - 1]
     if (last && last.role === m.role) {
-      last.content = `${last.content}\n\n${m.content}`
+      last.content = `${last.content}\n\n${m.content}`.trim()
+      const mergedAttachments = [
+        ...(last.attachments ?? []),
+        ...(m.attachments ?? []),
+      ]
+      if (mergedAttachments.length > 0) {
+        last.attachments = mergedAttachments
+      }
     } else {
-      out.push({ role: m.role, content: m.content })
+      out.push({
+        role: m.role,
+        content: m.content,
+        ...(m.attachments?.length ? { attachments: [...m.attachments] } : {}),
+      })
     }
   }
   return out
+}
+
+export function serializeOpenAiMessageContent(
+  message: ChatMessage,
+): string | Array<Record<string, unknown>> {
+  const attachments = message.attachments ?? []
+  if (attachments.length === 0) return message.content
+
+  const parts: Array<Record<string, unknown>> = []
+  if (message.content.trim()) {
+    parts.push({ type: 'text', text: message.content })
+  }
+  for (const att of attachments) {
+    if (att.kind === 'image' && att.base64) {
+      parts.push({
+        type: 'image_url',
+        image_url: { url: `data:${att.mimeType};base64,${att.base64}` },
+      })
+    } else if ((att.kind === 'text' || att.kind === 'kb') && att.textContent) {
+      parts.push({
+        type: 'text',
+        text: `[Attached ${att.kind === 'kb' ? 'Knowledge Base document' : 'file'}: ${att.name}]\n${att.textContent}`,
+      })
+    } else if (att.kind === 'audio') {
+      parts.push({
+        type: 'text',
+        text: att.textContent
+          ? `[Voice note: ${att.name}]\nTranscript: ${att.textContent}`
+          : `[Voice note attached: ${att.name}]`,
+      })
+    } else {
+      parts.push({
+        type: 'text',
+        text: `[Attached ${att.kind}: ${att.name} (${att.mimeType})]`,
+      })
+    }
+  }
+  return parts.length > 0 ? parts : message.content
 }

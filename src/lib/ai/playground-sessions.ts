@@ -1,4 +1,5 @@
-import type { AiProvider } from './types'
+import type { ToolTraceEvent } from './brain-tools'
+import type { AiEffort, AiProvider, StoredChatAttachment } from './types'
 
 export const DEFAULT_SESSION_TITLE = 'New conversation'
 const MAX_TITLE_LENGTH = 72
@@ -8,7 +9,10 @@ export interface PlaygroundSessionSummary {
   title: string
   provider: AiProvider | string | null
   model: string | null
+  effort?: AiEffort | null
   message_count: number
+  total_prompt_tokens?: number
+  total_completion_tokens?: number
   last_message_at: string
   created_at: string
 }
@@ -20,7 +24,25 @@ export interface PlaygroundStoredMessage {
   handoff: boolean
   provider: AiProvider | string | null
   model: string | null
+  effort?: AiEffort | string | null
+  attachments?: StoredChatAttachment[] | null
+  tool_events?: ToolTraceEvent[] | null
   created_at: string
+}
+
+export interface PlaygroundActionRecord {
+  id: string
+  session_id: string
+  tool_name: string
+  title: string
+  summary: string
+  args: Record<string, unknown>
+  required_role: 'agent' | 'admin'
+  status: 'pending' | 'approved' | 'rejected' | 'executed' | 'failed'
+  result: Record<string, unknown> | null
+  error_message: string | null
+  created_at: string
+  executed_at: string | null
 }
 
 /**

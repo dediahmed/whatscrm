@@ -253,6 +253,26 @@ BEGIN
     RAISE EXCEPTION 'ai_configs_provider_check must allow google — migration 064 did not apply';
   END IF;
 
+  IF to_regclass('public.ai_provider_credentials') IS NULL
+     OR to_regclass('public.ai_playground_actions') IS NULL THEN
+    RAISE EXCEPTION 'ai_provider_credentials or ai_playground_actions is missing — migration 066 did not apply';
+  END IF;
+
+  IF has_table_privilege('anon', 'public.ai_provider_credentials', 'SELECT')
+     OR has_table_privilege('authenticated', 'public.ai_provider_credentials', 'SELECT') THEN
+    RAISE EXCEPTION 'ai_provider_credentials must not be readable directly by anon/authenticated';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'ai_playground_actions'
+      AND policyname = 'Require AAL2 authentication'
+      AND permissive = 'RESTRICTIVE'
+  ) THEN
+    RAISE EXCEPTION 'ai_playground_actions AAL2 restrictive policy is missing — migration 066 did not apply';
+  END IF;
+
   RAISE NOTICE 'schema verification passed';
 END
 $$;

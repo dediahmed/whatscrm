@@ -13,7 +13,9 @@ export async function GET() {
 
     const { data, error } = await supabase
       .from('ai_playground_sessions')
-      .select('id, title, provider, model, message_count, last_message_at, created_at')
+      .select(
+        'id, title, provider, model, effort, message_count, total_prompt_tokens, total_completion_tokens, last_message_at, created_at'
+      )
       .eq('account_id', accountId)
       .eq('user_id', userId)
       .order('last_message_at', { ascending: false })

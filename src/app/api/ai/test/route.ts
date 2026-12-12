@@ -7,6 +7,7 @@ import { validateAiCredentials } from '@/lib/ai/validate'
 import { AiError, isAiProvider, type AiProvider } from '@/lib/ai/types'
 import { normalizeOpenAiCompatibleBaseUrl } from '@/lib/ai/providers/openai-compatible'
 import { canReuseStoredAiKey } from '@/lib/ai/stored-key'
+import { loadProviderCredential } from '@/lib/ai/provider-credentials'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -74,19 +75,31 @@ export async function POST(request: Request) {
     }
 
     if (!apiKeyPlain) {
-      if (!existing?.api_key || !canReuseStoredAiKey(existing, provider, baseUrl)) {
-        return NextResponse.json(
-          { error: t('ai.enterApiKey') },
-          { status: 400 },
-        )
-      }
-      try {
-        apiKeyPlain = decrypt(existing.api_key, { aad: `ai-config-key:${accountId}` })
-      } catch {
-        return NextResponse.json(
-          { error: t('ai.storedKeyReenter') },
-          { status: 400 },
-        )
+      if (existing?.api_key && canReuseStoredAiKey(existing, provider, baseUrl)) {
+        try {
+          apiKeyPlain = decrypt(existing.api_key, { aad: `ai-config-key:${accountId}` })
+        } catch {
+          return NextResponse.json(
+            { error: t('ai.storedKeyReenter') },
+            { status: 400 },
+          )
+        }
+      } else {
+        const storedForProvider = await loadProviderCredential(supabase, accountId, provider)
+        if (
+          !storedForProvider ||
+          !canReuseStoredAiKey(
+            { provider: storedForProvider.provider, base_url: storedForProvider.baseUrl },
+            provider,
+            baseUrl,
+          )
+        ) {
+          return NextResponse.json(
+            { error: t('ai.enterApiKey') },
+            { status: 400 },
+          )
+        }
+        apiKeyPlain = storedForProvider.apiKey
       }
     }
 

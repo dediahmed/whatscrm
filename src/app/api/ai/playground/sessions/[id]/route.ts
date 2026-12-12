@@ -19,7 +19,9 @@ export async function GET(_request: Request, { params }: Params) {
 
     const { data: session, error: sessErr } = await supabase
       .from('ai_playground_sessions')
-      .select('id, title, provider, model, message_count, last_message_at, created_at')
+      .select(
+        'id, title, provider, model, effort, message_count, total_prompt_tokens, total_completion_tokens, last_message_at, created_at'
+      )
       .eq('id', id)
       .eq('account_id', accountId)
       .eq('user_id', userId)
@@ -35,7 +37,9 @@ export async function GET(_request: Request, { params }: Params) {
 
     const { data: messages, error: msgErr } = await supabase
       .from('ai_playground_messages')
-      .select('id, role, content, handoff, provider, model, created_at')
+      .select(
+        'id, role, content, handoff, provider, model, effort, attachments, tool_events, created_at'
+      )
       .eq('session_id', id)
       .eq('account_id', accountId)
       .order('created_at', { ascending: true })
@@ -46,7 +50,22 @@ export async function GET(_request: Request, { params }: Params) {
       return NextResponse.json({ error: 'Failed to load messages' }, { status: 500 })
     }
 
-    return NextResponse.json({ session, messages: messages ?? [] })
+    const { data: actions, error: actionsError } = await supabase
+      .from('ai_playground_actions')
+      .select('id, session_id, tool_name, title, summary, args, required_role, status, result, error_message, created_at, executed_at')
+      .eq('session_id', id)
+      .eq('account_id', accountId)
+      .order('created_at', { ascending: true })
+
+    if (actionsError) {
+      return NextResponse.json({ error: 'Failed to load session actions' }, { status: 500 })
+    }
+
+    return NextResponse.json({
+      session,
+      messages: messages ?? [],
+      actions: actions ?? [],
+    })
   } catch (err) {
     return toErrorResponse(err)
   }
@@ -78,7 +97,9 @@ export async function PATCH(request: Request, { params }: Params) {
       .eq('id', id)
       .eq('account_id', accountId)
       .eq('user_id', userId)
-      .select('id, title, provider, model, message_count, last_message_at, created_at')
+      .select(
+        'id, title, provider, model, effort, message_count, total_prompt_tokens, total_completion_tokens, last_message_at, created_at'
+      )
       .maybeSingle()
 
     if (error) {

@@ -63,6 +63,9 @@ export function AiConfig() {
   const [removing, setRemoving] = useState(false);
 
   const [configured, setConfigured] = useState(false);
+  const [connectedProviders, setConnectedProviders] = useState<
+    { provider: AiProvider; model: string; base_url: string | null }[]
+  >([]);
   const [provider, setProvider] = useState<AiProvider>('openai');
   const [model, setModel] = useState(AI_PROVIDER_DEFAULT_MODEL.openai);
   const [baseUrl, setBaseUrl] = useState('');
@@ -96,6 +99,9 @@ export function AiConfig() {
         toast.error(data.error ?? t('loadFailed'));
         return;
       }
+      setConnectedProviders(
+        Array.isArray(data.connected_providers) ? data.connected_providers : [],
+      );
       if (data.configured) {
         setConfigured(true);
         setProvider(data.provider);
@@ -146,14 +152,23 @@ export function AiConfig() {
     void fetchAccountMembers().then(setMembers);
   }, [accountId, fetchConfig]);
 
-  // Swap the model default when the provider changes, unless the user
-  // typed a custom model.
   const handleProviderChange = (next: AiProvider) => {
     setProvider(next);
-    const isDefaultModel =
-      Object.values(AI_PROVIDER_DEFAULT_MODEL).includes(model) ||
-      model.trim() === '';
-    if (isDefaultModel) setModel(next === 'openai_compatible' ? '' : AI_PROVIDER_DEFAULT_MODEL[next]);
+    const saved = connectedProviders.find((c) => c.provider === next);
+    if (saved) {
+      setModel(saved.model);
+      setBaseUrl(saved.base_url ?? '');
+      setApiKey(MASKED_KEY);
+      setHasStoredKey(true);
+      setKeyEdited(false);
+    } else {
+      setModel(next === 'openai_compatible' ? '' : AI_PROVIDER_DEFAULT_MODEL[next]);
+      setBaseUrl('');
+      setApiKey('');
+      setHasStoredKey(false);
+      setKeyEdited(true);
+    }
+    setShowKey(false);
   };
 
   const keyPayload = () => (keyEdited ? apiKey.trim() : undefined);
@@ -241,6 +256,7 @@ export function AiConfig() {
         invalidateAiAccountStatus();
         toast.success(t('removeSuccess'));
         setConfigured(false);
+        setConnectedProviders([]);
         setBaseUrl('');
         setHasStoredKey(false);
         setApiKey('');
@@ -252,6 +268,29 @@ export function AiConfig() {
         setAutoReplyEnabled(false);
         setSystemPrompt('');
         setHandoffAgentId('');
+      } else {
+        const data = await res.json();
+        toast.error(data.error ?? t('removeFailed'));
+      }
+    } catch {
+      toast.error(t('removeFailed'));
+    } finally {
+      setRemoving(false);
+    }
+  };
+
+  const handleRemoveProvider = async (target: AiProvider) => {
+    if (!canEdit || removing) return;
+    setRemoving(true);
+    try {
+      const res = await fetch(
+        `/api/ai/config?provider=${encodeURIComponent(target)}`,
+        { method: 'DELETE' },
+      );
+      if (res.ok) {
+        invalidateAiAccountStatus();
+        toast.success(t('removeSuccess'));
+        await fetchConfig();
       } else {
         const data = await res.json();
         toast.error(data.error ?? t('removeFailed'));
@@ -297,6 +336,68 @@ export function AiConfig() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            <div className="rounded-lg border border-border bg-muted/30 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-medium text-foreground">
+                    {t('connectedProvidersTitle')}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {t('connectedProvidersDesc')}
+                  </p>
+                </div>
+                <span className="text-xs font-medium tabular-nums text-muted-foreground">
+                  {connectedProviders.length}
+                </span>
+              </div>
+              {connectedProviders.length > 0 ? (
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {connectedProviders.map((cp) => {
+                    const active = cp.provider === provider;
+                    const label =
+                      cp.provider === 'openai_compatible'
+                        ? t('providerOpenAiCompatible')
+                        : PROVIDER_LABEL[cp.provider];
+                    return (
+                      <div
+                        key={cp.provider}
+                        className={`inline-flex items-center gap-1.5 rounded-full border pl-2.5 pr-1.5 py-1 text-xs font-medium transition-colors ${
+                          active
+                            ? 'border-primary bg-primary/10 text-foreground'
+                            : 'border-border bg-background text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleProviderChange(cp.provider)}
+                          className="inline-flex items-center gap-1.5"
+                        >
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                          <span>{label}</span>
+                          <span className="text-muted-foreground">({cp.model})</span>
+                        </button>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveProvider(cp.provider)}
+                            disabled={removing}
+                            title={t('disconnectProvider')}
+                            aria-label={`${t('disconnectProvider')} ${label}`}
+                            className="ml-0.5 rounded-full p-0.5 text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {t('noConnectedProviders')}
+                </p>
+              )}
+            </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label>{t('provider')}</Label>

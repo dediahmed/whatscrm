@@ -1,6 +1,7 @@
 import {
   AiError,
   type AiConfig,
+  type AiEffort,
   type AiUsage,
   type ChatMessage,
   type GenerateResult,
@@ -17,6 +18,8 @@ export interface GenerateArgs {
   systemPrompt: string
   /** Recent conversation turns, oldest first. */
   messages: ChatMessage[]
+  /** Optional reasoning effort level. */
+  effort?: AiEffort
 }
 
 /**
@@ -25,7 +28,7 @@ export interface GenerateArgs {
  * of the raw text. Throws `AiError` on any provider/network failure.
  */
 export async function generateReply(args: GenerateArgs): Promise<GenerateResult> {
-  const { config, systemPrompt, messages } = args
+  const { config, systemPrompt, messages, effort } = args
   const timeoutMs = aiRequestTimeoutMs()
   const providerArgs = {
     apiKey: config.apiKey,
@@ -34,6 +37,7 @@ export async function generateReply(args: GenerateArgs): Promise<GenerateResult>
     messages,
     timeoutMs,
     baseUrl: config.baseUrl,
+    effort,
   }
 
   let result: { text: string; usage: AiUsage | null }

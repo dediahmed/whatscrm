@@ -32,9 +32,13 @@ interface GeminiResponse {
   }
 }
 
+type GeminiOutboundPart =
+  | { text: string }
+  | { inlineData: { mimeType: string; data: string } }
+
 interface GeminiContent {
   role: 'user' | 'model'
-  parts: { text: string }[]
+  parts: GeminiOutboundPart[]
 }
 
 /**
@@ -49,10 +53,29 @@ function normalizeForGemini(messages: ChatMessage[]): GeminiContent[] {
   if (merged.length === 0) {
     return [{ role: 'user', parts: [{ text: '(The customer has not sent a message yet.)' }] }]
   }
-  return merged.map((m) => ({
-    role: m.role === 'assistant' ? 'model' : 'user',
-    parts: [{ text: m.content }],
-  }))
+  return merged.map((m) => {
+    const parts: GeminiOutboundPart[] = []
+    for (const att of m.attachments ?? []) {
+      if ((att.kind === 'image' || att.kind === 'pdf' || att.kind === 'audio') && att.base64) {
+        parts.push({
+          inlineData: { mimeType: att.mimeType, data: att.base64 },
+        })
+      } else if ((att.kind === 'text' || att.kind === 'kb') && att.textContent) {
+        parts.push({
+          text: `[Attached ${att.kind === 'kb' ? 'Knowledge Base document' : 'file'}: ${att.name}]\n${att.textContent}`,
+        })
+      } else if (att.kind === 'audio' && att.textContent) {
+        parts.push({ text: `[Voice note: ${att.name}]\nTranscript: ${att.textContent}` })
+      }
+    }
+    if (m.content.trim() || parts.length === 0) {
+      parts.push({ text: m.content })
+    }
+    return {
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts,
+    }
+  })
 }
 
 /**
@@ -60,7 +83,7 @@ function normalizeForGemini(messages: ChatMessage[]): GeminiContent[] {
  * Gemini API key passed via the `x-goog-api-key` header.
  */
 export async function generateGoogle(args: ProviderArgs): Promise<ProviderResult> {
-  const { apiKey, model, systemPrompt, messages, timeoutMs } = args
+  const { apiKey, model, systemPrompt, messages, timeoutMs, effort } = args
   const modelId = model.trim().replace(/^models\//, '')
   if (!MODEL_ID_RE.test(modelId)) {
     throw new AiError(`Invalid Gemini model ID: ${model}`, {
@@ -70,6 +93,15 @@ export async function generateGoogle(args: ProviderArgs): Promise<ProviderResult
   }
 
   const endpoint = `${GOOGLE_API_BASE}/${encodeURIComponent(modelId)}:generateContent`
+  const generationConfig: Record<string, unknown> = {
+    maxOutputTokens:
+      effort === 'high' ? 4096 : effort === 'medium' ? 2048 : MAX_OUTPUT_TOKENS,
+  }
+  if (effort && /^gemini-2\.5/i.test(modelId)) {
+    generationConfig.thinkingConfig = {
+      thinkingBudget: effort === 'low' ? 0 : effort === 'medium' ? 2048 : 6144,
+    }
+  }
 
   let res: Response
   try {
@@ -84,9 +116,7 @@ export async function generateGoogle(args: ProviderArgs): Promise<ProviderResult
           parts: [{ text: systemPrompt }],
         },
         contents: normalizeForGemini(messages),
-        generationConfig: {
-          maxOutputTokens: MAX_OUTPUT_TOKENS,
-        },
+        generationConfig,
       }),
       signal: AbortSignal.timeout(timeoutMs),
     })

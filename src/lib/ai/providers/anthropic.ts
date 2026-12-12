@@ -37,13 +37,71 @@ function normalizeForAnthropic(messages: ChatMessage[]): ChatMessage[] {
   return merged
 }
 
+const THINKING_MODEL_RE = /^claude-(opus-4|sonnet-4|3-7-sonnet)/i
+
+function toAnthropicContent(m: ChatMessage): string | Array<Record<string, unknown>> {
+  const attachments = m.attachments ?? []
+  if (attachments.length === 0) return m.content
+
+  const blocks: Array<Record<string, unknown>> = []
+  for (const att of attachments) {
+    if (att.kind === 'image' && att.base64) {
+      blocks.push({
+        type: 'image',
+        source: { type: 'base64', media_type: att.mimeType, data: att.base64 },
+      })
+    } else if (att.kind === 'pdf' && att.base64) {
+      blocks.push({
+        type: 'document',
+        source: { type: 'base64', media_type: 'application/pdf', data: att.base64 },
+      })
+    } else if ((att.kind === 'text' || att.kind === 'kb') && att.textContent) {
+      blocks.push({
+        type: 'text',
+        text: `[Attached ${att.kind === 'kb' ? 'Knowledge Base document' : 'file'}: ${att.name}]\n${att.textContent}`,
+      })
+    } else if (att.kind === 'audio') {
+      blocks.push({
+        type: 'text',
+        text: att.textContent
+          ? `[Voice note: ${att.name}]\nTranscript: ${att.textContent}`
+          : `[Voice note attached: ${att.name}]`,
+      })
+    }
+  }
+  if (m.content.trim()) {
+    blocks.push({ type: 'text', text: m.content })
+  }
+  return blocks.length > 0 ? blocks : m.content
+}
+
 /**
  * Call Anthropic's Messages endpoint with the caller's own key.
  * Returns the raw assistant text + token usage (handoff parsing happens
  * in `generateReply`).
  */
 export async function generateAnthropic(args: ProviderArgs): Promise<ProviderResult> {
-  const { apiKey, model, systemPrompt, messages, timeoutMs } = args
+  const { apiKey, model, systemPrompt, messages, timeoutMs, effort } = args
+
+  const normalizedMessages = normalizeForAnthropic(messages).map((m) => ({
+    role: m.role,
+    content: toAnthropicContent(m),
+  }))
+
+  const maxTokens =
+    effort === 'high' ? 4096 : effort === 'medium' ? 2048 : MAX_OUTPUT_TOKENS
+  const payload: Record<string, unknown> = {
+    model,
+    system: systemPrompt,
+    max_tokens: maxTokens,
+    messages: normalizedMessages,
+  }
+
+  if (effort && effort !== 'low' && THINKING_MODEL_RE.test(model.trim())) {
+    const budget = effort === 'high' ? 3072 : 1024
+    payload.thinking = { type: 'enabled', budget_tokens: budget }
+    payload.max_tokens = budget + 1536
+  }
 
   let res: Response
   try {
@@ -54,12 +112,7 @@ export async function generateAnthropic(args: ProviderArgs): Promise<ProviderRes
         'anthropic-version': ANTHROPIC_VERSION,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        model,
-        system: systemPrompt,
-        max_tokens: MAX_OUTPUT_TOKENS,
-        messages: normalizeForAnthropic(messages),
-      }),
+      body: JSON.stringify(payload),
       signal: AbortSignal.timeout(timeoutMs),
     })
   } catch (err) {

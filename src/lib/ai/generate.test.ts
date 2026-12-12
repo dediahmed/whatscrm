@@ -401,3 +401,172 @@ describe('generateReply — Google Gemini', () => {
     })
   })
 })
+
+describe('multimodal attachments & effort payloads', () => {
+  it('sends Anthropic image + document blocks and high effort thinking budget', async () => {
+    const origFetch = globalThis.fetch
+    let capturedBody: Record<string, unknown> | null = null
+    globalThis.fetch = (async (_url: unknown, init?: { body?: string }) => {
+      capturedBody = JSON.parse(init?.body ?? '{}') as Record<string, unknown>
+      return new Response(
+        JSON.stringify({
+          content: [{ type: 'text', text: 'Anthropic analyzed.' }],
+          usage: { input_tokens: 120, output_tokens: 30 },
+        }),
+        { status: 200 },
+      )
+    }) as typeof fetch
+
+    try {
+      const res = await generateReply({
+        config: {
+          provider: 'anthropic',
+          model: 'claude-sonnet-4-6',
+          baseUrl: null,
+          apiKey: 'sk-ant-test',
+          systemPrompt: null,
+          isActive: true,
+          autoReplyEnabled: false,
+          autoReplyMaxPerConversation: 3,
+          handoffAgentId: null,
+          embeddingsApiKey: null,
+        },
+        systemPrompt: 'Workspace assistant',
+        effort: 'high',
+        messages: [
+          {
+            role: 'user',
+            content: 'Inspect this screenshot and PDF.',
+            attachments: [
+              { kind: 'image', name: 'ui.png', mimeType: 'image/png', base64: 'aW1hZ2U=' },
+              { kind: 'pdf', name: 'spec.pdf', mimeType: 'application/pdf', base64: 'cGRm' },
+            ],
+          },
+        ],
+      })
+
+      expect(res.text).toBe('Anthropic analyzed.')
+      expect(capturedBody).toBeTruthy()
+      const msgs = (capturedBody as unknown as { messages: { content: unknown[] }[] }).messages
+      expect(Array.isArray(msgs[0]?.content)).toBe(true)
+      expect(msgs[0]?.content).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ type: 'image' }),
+          expect.objectContaining({ type: 'document' }),
+          expect.objectContaining({ type: 'text', text: 'Inspect this screenshot and PDF.' }),
+        ]),
+      )
+      expect((capturedBody as unknown as { max_tokens: number }).max_tokens).toBeGreaterThanOrEqual(4096)
+    } finally {
+      globalThis.fetch = origFetch
+    }
+  })
+
+  it('sends Google Gemini inlineData for audio + image and thinkingConfig for effort', async () => {
+    const origFetch = globalThis.fetch
+    let capturedBody: Record<string, unknown> | null = null
+    globalThis.fetch = (async (_url: unknown, init?: { body?: string }) => {
+      capturedBody = JSON.parse(init?.body ?? '{}') as Record<string, unknown>
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: 'Gemini heard voice note.' }] } }],
+          usageMetadata: { promptTokenCount: 80, candidatesTokenCount: 20, totalTokenCount: 100 },
+        }),
+        { status: 200 },
+      )
+    }) as typeof fetch
+
+    try {
+      const res = await generateReply({
+        config: {
+          provider: 'google',
+          model: 'gemini-2.5-flash',
+          baseUrl: null,
+          apiKey: 'AIza-test',
+          systemPrompt: null,
+          isActive: true,
+          autoReplyEnabled: false,
+          autoReplyMaxPerConversation: 3,
+          handoffAgentId: null,
+          embeddingsApiKey: null,
+        },
+        systemPrompt: 'Workspace assistant',
+        effort: 'low',
+        messages: [
+          {
+            role: 'user',
+            content: 'Listen to this',
+            attachments: [
+              { kind: 'audio', name: 'voice.webm', mimeType: 'audio/webm', base64: 'YXVkaW8=' },
+              { kind: 'text', name: 'orders.csv', mimeType: 'text/csv', textContent: 'id,total\n1,50' },
+            ],
+          },
+        ],
+      })
+
+      expect(res.text).toBe('Gemini heard voice note.')
+      const contents = (capturedBody as unknown as { contents: { parts: unknown[] }[] }).contents
+      expect(contents[0]?.parts).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ inlineData: { mimeType: 'audio/webm', data: 'YXVkaW8=' } }),
+          expect.objectContaining({ text: expect.stringContaining('orders.csv') }),
+        ]),
+      )
+      const genCfg = (capturedBody as unknown as { generationConfig: { thinkingConfig?: { thinkingBudget: number } } }).generationConfig
+      expect(genCfg.thinkingConfig?.thinkingBudget).toBe(0)
+    } finally {
+      globalThis.fetch = origFetch
+    }
+  })
+
+  it('sends OpenAI image_url + reasoning_effort when using reasoning models', async () => {
+    const origFetch = globalThis.fetch
+    let capturedBody: Record<string, unknown> | null = null
+    globalThis.fetch = (async (_url: unknown, init?: { body?: string }) => {
+      capturedBody = JSON.parse(init?.body ?? '{}') as Record<string, unknown>
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: 'OpenAI checked image.' } }],
+          usage: { prompt_tokens: 90, completion_tokens: 25, total_tokens: 115 },
+        }),
+        { status: 200 },
+      )
+    }) as typeof fetch
+
+    try {
+      const res = await generateReply({
+        config: {
+          provider: 'openai',
+          model: 'gpt-5.4-mini',
+          baseUrl: null,
+          apiKey: 'sk-openai-test',
+          systemPrompt: null,
+          isActive: true,
+          autoReplyEnabled: false,
+          autoReplyMaxPerConversation: 3,
+          handoffAgentId: null,
+          embeddingsApiKey: null,
+        },
+        systemPrompt: 'Workspace assistant',
+        effort: 'high',
+        messages: [
+          {
+            role: 'user',
+            content: 'Check image',
+            attachments: [
+              { kind: 'image', name: 'photo.png', mimeType: 'image/png', base64: 'cG5n' },
+            ],
+          },
+        ],
+      })
+
+      expect(res.text).toBe('OpenAI checked image.')
+      expect((capturedBody as unknown as { reasoning_effort?: string }).reasoning_effort).toBe('high')
+      const oaiMsgs = (capturedBody as unknown as { messages: { role: string; content: unknown }[] }).messages
+      const userMsg = oaiMsgs.find((m) => m.role === 'user')
+      expect(Array.isArray(userMsg?.content)).toBe(true)
+    } finally {
+      globalThis.fetch = origFetch
+    }
+  })
+})
