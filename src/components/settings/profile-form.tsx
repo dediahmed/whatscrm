@@ -315,7 +315,7 @@ export function ProfileForm() {
               <div>
                 <dt className="text-muted-foreground">{t('role')}</dt>
                 <dd className="mt-0.5 font-mono text-foreground">
-                  {accountRole ? tRoles(accountRole) : (profile?.role ?? 'user')}
+                  {accountRole ? tRoles(accountRole) : 'user'}
                 </dd>
               </div>
               <div>

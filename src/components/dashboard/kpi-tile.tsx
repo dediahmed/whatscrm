@@ -17,7 +17,7 @@ const TONE_CLASS = {
   neutral: 'bg-muted text-muted-foreground',
 } as const
 
-export function DeltaBadge({ change }: { change: Change }) {
+function DeltaBadge({ change }: { change: Change }) {
   const t = useTranslations('Dashboard.overview.kpi')
   const Icon = change.trend === 'up' ? ArrowUp : change.trend === 'down' ? ArrowDown : Minus
   const label =

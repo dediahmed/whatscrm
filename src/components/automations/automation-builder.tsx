@@ -1689,7 +1689,7 @@ interface ApiStep {
   branches?: { yes?: ApiStep[]; no?: ApiStep[] }
 }
 
-export function toApiSteps(steps: BuilderStep[]): ApiStep[] {
+function toApiSteps(steps: BuilderStep[]): ApiStep[] {
   return steps.map((s) => ({
     ...(s.id ? { id: s.id } : {}),
     step_type: s.step_type,

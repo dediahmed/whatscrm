@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 
 export const OVERVIEW_RANGES = [1, 7, 30, 90] as const
 export type OverviewRange = (typeof OVERVIEW_RANGES)[number]
-export const DEFAULT_OVERVIEW_RANGE: OverviewRange = 7
+const DEFAULT_OVERVIEW_RANGE: OverviewRange = 7
 
 export interface FailedMessage {
   id: string
@@ -156,7 +156,7 @@ export interface DashboardOverview {
   setup: OverviewSetup
 }
 
-export function isOverviewRange(value: number): value is OverviewRange {
+function isOverviewRange(value: number): value is OverviewRange {
   return (OVERVIEW_RANGES as readonly number[]).includes(value)
 }
 

@@ -10,7 +10,7 @@ export interface TriggerMeta {
  * (`Automations.builder.triggers.<id>.label`); this module only carries
  * the styling so it stays free of React and of locale.
  */
-export const TRIGGER_META: Record<AutomationTriggerType, TriggerMeta> = {
+const TRIGGER_META: Record<AutomationTriggerType, TriggerMeta> = {
   new_message_received: {
     pillClass: 'border-blue-500/30 bg-blue-500/10 text-blue-300',
   },

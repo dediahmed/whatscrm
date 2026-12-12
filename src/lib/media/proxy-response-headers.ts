@@ -26,9 +26,9 @@ const MIME_TYPE_PATTERN =
 
 const SAFE_MEDIA_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
-export const MEDIA_PROXY_CSP = "default-src 'none'; sandbox";
+const MEDIA_PROXY_CSP = "default-src 'none'; sandbox";
 
-export const MEDIA_PROXY_CACHE_CONTROL = "private, max-age=86400";
+const MEDIA_PROXY_CACHE_CONTROL = "private, max-age=86400";
 
 export function baseMimeType(contentType?: string | null): string | null {
   if (!contentType) return null;

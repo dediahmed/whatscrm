@@ -35,7 +35,7 @@ async function withContext<T>(label: string, run: () => Promise<T>): Promise<T> 
   }
 }
 
-export function fetchTaggedContactIds(
+function fetchTaggedContactIds(
   db: SupabaseClient,
   tagIds: readonly string[],
 ): Promise<Set<string>> {
@@ -54,7 +54,7 @@ export function fetchTaggedContactIds(
   });
 }
 
-export function fetchCustomFieldContactIds(
+function fetchCustomFieldContactIds(
   db: SupabaseClient,
   filter: CustomFieldFilter,
 ): Promise<Set<string>> {
@@ -74,7 +74,7 @@ export function fetchCustomFieldContactIds(
   });
 }
 
-export function fetchContactsByIds(
+function fetchContactsByIds(
   db: SupabaseClient,
   ids: readonly string[],
 ): Promise<Contact[]> {
@@ -85,7 +85,7 @@ export function fetchContactsByIds(
   );
 }
 
-export function fetchAllContacts(db: SupabaseClient): Promise<Contact[]> {
+function fetchAllContacts(db: SupabaseClient): Promise<Contact[]> {
   return withContext('contacts', () =>
     fetchAllPages<Contact>((from, to) =>
       db.from('contacts').select('*').order('id').range(from, to),

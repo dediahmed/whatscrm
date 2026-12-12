@@ -52,8 +52,8 @@ import {
   templateHeaderMediaUrl,
 } from '@/lib/whatsapp/template-body';
 
-export const MEDIA_KINDS = ['image', 'video', 'document', 'audio'] as const;
-export const VALID_MESSAGE_TYPES = [
+const MEDIA_KINDS = ['image', 'video', 'document', 'audio'] as const;
+const VALID_MESSAGE_TYPES = [
   'text',
   'template',
   'interactive',

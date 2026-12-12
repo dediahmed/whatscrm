@@ -25,14 +25,6 @@ export interface Profile {
    */
   role: string;
   /**
-   * Opted-in beta feature keys for this account. The column survives
-   * for future beta gates; no current feature reads it (Flows was
-   * the last user and went to soft-GA in PR #134). Defaults to `[]`
-   * for every profile; toggled per-account via a direct UPDATE on
-   * the `profiles` row.
-   */
-  beta_features?: string[];
-  /**
    * Account this profile is a member of. Added by
    * `017_account_sharing.sql`; NOT NULL in the DB post-backfill.
    * Optional on the type only because older serialised payloads

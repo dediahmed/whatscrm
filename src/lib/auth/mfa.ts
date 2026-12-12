@@ -3,7 +3,7 @@ import { safeNextPath } from "./callback";
 export const MFA_SETUP_PATH = "/mfa/setup";
 export const MFA_VERIFY_PATH = "/mfa/verify";
 
-export const PROTECTED_DASHBOARD_PATHS = [
+const PROTECTED_DASHBOARD_PATHS = [
   "/dashboard",
   "/inbox",
   "/contacts",
@@ -37,13 +37,13 @@ export function getMfaStatus(
   return { hasVerifiedFactor, isAal2 };
 }
 
-export function isProtectedAppPath(pathname: string): boolean {
+function isProtectedAppPath(pathname: string): boolean {
   return PROTECTED_DASHBOARD_PATHS.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
 }
 
-export function isAuthEntryPath(pathname: string): boolean {
+function isAuthEntryPath(pathname: string): boolean {
   return (
     pathname === "/login" ||
     pathname === "/signup" ||

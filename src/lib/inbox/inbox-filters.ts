@@ -1,6 +1,6 @@
 import type { Conversation, ConversationStatus } from "@/types";
 
-export const INBOX_FILTERS = [
+const INBOX_FILTERS = [
   "all",
   "unread",
   "waiting",

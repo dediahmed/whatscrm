@@ -35,7 +35,7 @@ interface PendingStatusRow {
   error_details: string | null
 }
 
-export const PENDING_STATUS_TTL_MS = 24 * 60 * 60 * 1000
+const PENDING_STATUS_TTL_MS = 24 * 60 * 60 * 1000
 
 async function findAccountMessages(
   db: SupabaseClient,

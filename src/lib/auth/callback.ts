@@ -14,7 +14,7 @@ import type { EmailOtpType } from '@supabase/supabase-js';
 export const DEFAULT_NEXT_PATH = '/dashboard';
 
 /** Where a link that could not be exchanged for a session lands. */
-export const LOGIN_PATH = '/login';
+const LOGIN_PATH = '/login';
 
 /**
  * The `?error=` values /login knows how to explain. Anything else

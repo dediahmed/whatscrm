@@ -1,4 +1,4 @@
-export const DEFAULT_USAGE_TIME_ZONE = 'UTC'
+const DEFAULT_USAGE_TIME_ZONE = 'UTC'
 
 export function resolveTimeZone(raw: string | null | undefined): string {
   if (!raw) return DEFAULT_USAGE_TIME_ZONE

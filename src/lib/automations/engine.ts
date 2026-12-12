@@ -212,7 +212,7 @@ export async function resumePendingExecution(pending: {
 }
 
 /** How long a `wait_for_reply` step waits: WhatsApp's 24h service window. */
-export const REPLY_WAIT_MS = 24 * 60 * 60 * 1000
+const REPLY_WAIT_MS = 24 * 60 * 60 * 1000
 
 export interface AwaitingReplyInput {
   accountId: string

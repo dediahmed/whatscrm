@@ -9,7 +9,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 export const DELIVERY_LOCK_STALE_MS = 30 * 60 * 1000;
 
 export const LEASE_RPC_ATTEMPTS = 3;
-export const LEASE_RPC_BACKOFF_MS = 1000;
+const LEASE_RPC_BACKOFF_MS = 1000;
 
 export type DeliveryLeaseResult =
   | { status: 'held'; lease: string }

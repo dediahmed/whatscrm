@@ -2,8 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { isUuid } from '@/lib/api/v1/pagination'
 import type { ChatAttachment, StoredChatAttachment } from './types'
 
-export const MAX_ATTACHMENTS_PER_MESSAGE = 4
-export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024 // 5 MB raw bytes
+const MAX_ATTACHMENTS_PER_MESSAGE = 4
+const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024 // 5 MB raw bytes
 const MAX_TEXT_ATTACHMENT_CHARS = 32_000
 
 const ALLOWED_IMAGE_MIME = new Set([

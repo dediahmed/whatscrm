@@ -1,6 +1,6 @@
 import type { MessageStatus } from '@/types'
 
-export const MESSAGE_STATUSES: readonly MessageStatus[] = [
+const MESSAGE_STATUSES: readonly MessageStatus[] = [
   'sending',
   'sent',
   'delivered',

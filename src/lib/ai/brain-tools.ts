@@ -5,7 +5,7 @@ import { loadEmbeddingsKey } from './config'
 import { ingestDocument } from './knowledge'
 import { maskEmail, maskPhone, truncateText } from './pii'
 
-export const BRAIN_READ_TOOLS = [
+const BRAIN_READ_TOOLS = [
   'get_workspace_overview',
   'list_templates',
   'search_contacts',
@@ -17,7 +17,7 @@ export const BRAIN_READ_TOOLS = [
 
 export type BrainReadToolName = (typeof BRAIN_READ_TOOLS)[number]
 
-export const BRAIN_WRITE_TOOLS = [
+const BRAIN_WRITE_TOOLS = [
   'create_template_draft',
   'create_quick_reply',
   'create_knowledge_doc',
@@ -61,11 +61,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
-export function isBrainReadTool(name: unknown): name is BrainReadToolName {
+function isBrainReadTool(name: unknown): name is BrainReadToolName {
   return typeof name === 'string' && (BRAIN_READ_TOOLS as readonly string[]).includes(name)
 }
 
-export function isBrainWriteTool(name: unknown): name is BrainWriteToolName {
+function isBrainWriteTool(name: unknown): name is BrainWriteToolName {
   return typeof name === 'string' && (BRAIN_WRITE_TOOLS as readonly string[]).includes(name)
 }
 

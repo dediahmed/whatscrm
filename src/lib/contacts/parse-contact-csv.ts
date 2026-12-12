@@ -48,8 +48,8 @@ export interface ParseContactCsvResult {
   error?: string;
 }
 
-export const MAX_CSV_BYTES = 5 * 1024 * 1024;
-export const MAX_CSV_ROWS = 10_000;
+const MAX_CSV_BYTES = 5 * 1024 * 1024;
+const MAX_CSV_ROWS = 10_000;
 
 export function parseContactCsv(text: string): ParseContactCsvResult {
   if (new TextEncoder().encode(text).length > MAX_CSV_BYTES) {

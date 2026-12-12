@@ -44,7 +44,7 @@ export const MIRROR_BUCKET = "chat-media";
  * matches on the FIRST segment (`account-<id>`, migration 023), so an
  * extra level is free.
  */
-export const MIRROR_FOLDER = "inbound";
+const MIRROR_FOLDER = "inbound";
 
 export interface MirrorInboundMediaArgs {
   /** Service-role `supabase.storage` — RLS is bypassed, MIME/size limits are not. */

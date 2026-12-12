@@ -1,7 +1,7 @@
 import type { Message } from "@/types";
 
-export const TEMP_MESSAGE_PREFIX = "temp-";
-export const RESYNC_MATCH_WINDOW_MS = 2 * 60_000;
+const TEMP_MESSAGE_PREFIX = "temp-";
+const RESYNC_MATCH_WINDOW_MS = 2 * 60_000;
 
 let tempCounter = 0;
 

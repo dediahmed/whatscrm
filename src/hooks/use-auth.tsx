@@ -26,13 +26,6 @@ interface Profile {
   full_name: string | null;
   email: string;
   avatar_url: string | null;
-  role: string | null;
-  /**
-   * Opted-in beta feature keys for this account. No current feature
-   * reads this — Flows was the last user and went to soft-GA in PR
-   * #134 — but the column survives for future beta gates.
-   */
-  beta_features: string[];
   account_id: string | null;
   account_role: AccountRole | null;
 }
@@ -76,10 +69,8 @@ interface AuthContextValue {
   loading: boolean;
   /**
    * Profile-row loading. Stays true until `fetchProfile` settles
-   * (success, missing row, or error). Code that branches on
-   * `profile.beta_features` MUST gate on this — otherwise it sees the
-   * `{ loading: false, profile: null }` window during initial load
-   * and may take the "not opted in" branch incorrectly.
+   * (success, missing row, or error). Callers gating on `accountId` or
+   * `accountRole` should wait for `profileLoading` to settle.
    */
   profileLoading: boolean;
   signOut: () => Promise<void>;
@@ -148,8 +139,6 @@ interface ProfileRow {
   full_name: string | null;
   email: string;
   avatar_url: string | null;
-  role: string | null;
-  beta_features: string[] | null;
   account_id: string | null;
   account_role: string | null;
 }
@@ -192,7 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const result = await supabase
           .from("profiles")
           .select(
-            "id, full_name, email, avatar_url, role, beta_features, account_id, account_role",
+            "id, full_name, email, avatar_url, account_id, account_role",
           )
           .eq("user_id", userId)
           .maybeSingle();
@@ -272,12 +261,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           full_name: data.full_name,
           email: data.email,
           avatar_url: data.avatar_url,
-          role: data.role,
-          // `beta_features` is `NOT NULL DEFAULT ARRAY[]` in the DB, but
-          // narrow defensively in case the column hasn't been migrated yet
-          // (older deployments running 011 lazily) — `null` reads as no
-          // opt-ins, which is the safe default for any future beta gate.
-          beta_features: data.beta_features ?? [],
           account_id: data.account_id ?? null,
           account_role: accountRole,
         });

@@ -1,10 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { decrypt, encrypt } from "@/lib/whatsapp/encryption";
 
-export const GOOGLE_SHEETS_CALLBACK_PATH =
+const GOOGLE_SHEETS_CALLBACK_PATH =
   "/api/integrations/google-sheets/callback";
 
-export const GOOGLE_SHEETS_SCOPES = [
+const GOOGLE_SHEETS_SCOPES = [
   "openid",
   "email",
   "https://www.googleapis.com/auth/spreadsheets.readonly",
@@ -143,7 +143,7 @@ export async function exchangeGoogleCode(opts: {
   };
 }
 
-export async function refreshGoogleAccessToken(refreshToken: string): Promise<{
+async function refreshGoogleAccessToken(refreshToken: string): Promise<{
   access_token: string;
   expires_in: number;
 }> {

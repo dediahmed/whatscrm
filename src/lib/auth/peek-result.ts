@@ -5,7 +5,7 @@ export interface PeekOk {
   expires_at: string;
 }
 
-export const PEEK_FAIL_REASONS = [
+const PEEK_FAIL_REASONS = [
   'not_found',
   'used',
   'expired',
