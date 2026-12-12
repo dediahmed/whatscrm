@@ -25,11 +25,16 @@
  */
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { GitFork, List } from "lucide-react";
 
 import { FlowBuilder } from "./flow-builder";
-import { FlowCanvas } from "./flow-canvas";
 import { FlowEditorProvider } from "./flow-editor-state";
+
+const FlowCanvas = dynamic(
+  () => import("./flow-canvas").then((m) => m.FlowCanvas),
+  { ssr: false },
+);
 import { EditorHeader } from "./header";
 import { ValidationPanel } from "./validation-panel";
 import { NODE_META, nodeColors, type NodeType } from "./shared";

@@ -52,14 +52,29 @@ import {
   FileSpreadsheet,
   RefreshCw,
 } from 'lucide-react';
-import { ContactForm } from '@/components/contacts/contact-form';
-import { ContactDetailView } from '@/components/contacts/contact-detail-view';
-import { ImportModal } from '@/components/contacts/import-modal';
-import {
-  GoogleSheetsModal,
-  type GoogleSheetsStatusPayload,
-} from '@/components/contacts/google-sheets-modal';
-import { CustomFieldsManager } from '@/components/contacts/custom-fields-manager';
+import dynamic from 'next/dynamic';
+import type { GoogleSheetsStatusPayload } from '@/components/contacts/google-sheets-modal';
+
+const ContactForm = dynamic(
+  () => import('@/components/contacts/contact-form').then((m) => m.ContactForm),
+  { ssr: false },
+);
+const ContactDetailView = dynamic(
+  () => import('@/components/contacts/contact-detail-view').then((m) => m.ContactDetailView),
+  { ssr: false },
+);
+const ImportModal = dynamic(
+  () => import('@/components/contacts/import-modal').then((m) => m.ImportModal),
+  { ssr: false },
+);
+const GoogleSheetsModal = dynamic(
+  () => import('@/components/contacts/google-sheets-modal').then((m) => m.GoogleSheetsModal),
+  { ssr: false },
+);
+const CustomFieldsManager = dynamic(
+  () => import('@/components/contacts/custom-fields-manager').then((m) => m.CustomFieldsManager),
+  { ssr: false },
+);
 import { useCan } from '@/hooks/use-can';
 import { GatedButton } from '@/components/ui/gated-button';
 import { useLocale, useTranslations } from 'next-intl';
@@ -880,50 +895,58 @@ export default function ContactsPage() {
       )}
 
       {/* Contact Form Dialog */}
-      <ContactForm
-        open={formOpen}
-        onOpenChange={setFormOpen}
-        contact={editContact}
-        contactTags={editContactTags}
-        onSaved={() => {
-          fetchContacts();
-          fetchTags();
-        }}
-        onViewExisting={(id) => {
-          setFormOpen(false);
-          openDetail(id);
-        }}
-      />
+      {formOpen && (
+        <ContactForm
+          open={formOpen}
+          onOpenChange={setFormOpen}
+          contact={editContact}
+          contactTags={editContactTags}
+          onSaved={() => {
+            fetchContacts();
+            fetchTags();
+          }}
+          onViewExisting={(id) => {
+            setFormOpen(false);
+            openDetail(id);
+          }}
+        />
+      )}
 
       {/* Contact Detail Sheet */}
-      <ContactDetailView
-        open={detailOpen}
-        onOpenChange={setDetailOpen}
-        contactId={detailContactId}
-        onUpdated={fetchContacts}
-      />
+      {detailOpen && (
+        <ContactDetailView
+          open={detailOpen}
+          onOpenChange={setDetailOpen}
+          contactId={detailContactId}
+          onUpdated={fetchContacts}
+        />
+      )}
 
       {/* Import Modal */}
-      <ImportModal
-        open={importOpen}
-        onOpenChange={setImportOpen}
-        onImported={fetchContacts}
-      />
+      {importOpen && (
+        <ImportModal
+          open={importOpen}
+          onOpenChange={setImportOpen}
+          onImported={fetchContacts}
+        />
+      )}
 
       {/* Google Sheets OAuth & Sync Modal */}
-      <GoogleSheetsModal
-        open={sheetsOpen}
-        onOpenChange={setSheetsOpen}
-        status={sheetsStatus}
-        onStatusUpdated={setSheetsStatus}
-        onSynced={() => {
-          fetchContacts();
-          fetchTags();
-        }}
-      />
+      {sheetsOpen && (
+        <GoogleSheetsModal
+          open={sheetsOpen}
+          onOpenChange={setSheetsOpen}
+          status={sheetsStatus}
+          onStatusUpdated={setSheetsStatus}
+          onSynced={() => {
+            fetchContacts();
+            fetchTags();
+          }}
+        />
+      )}
 
       {/* Custom Fields Manager (admin+) */}
-      {canEditSettings && (
+      {canEditSettings && customFieldsOpen && (
         <CustomFieldsManager
           open={customFieldsOpen}
           onOpenChange={setCustomFieldsOpen}

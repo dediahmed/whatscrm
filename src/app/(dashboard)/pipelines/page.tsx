@@ -1,12 +1,20 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
+import dynamic from "next/dynamic";
 import { createClient } from "@/lib/supabase/client";
 import type { Pipeline, PipelineStage, Deal } from "@/types";
 import { PipelineBoard } from "@/components/pipelines/pipeline-board";
-import { PipelineSettings } from "@/components/pipelines/pipeline-settings";
-import { DealForm } from "@/components/pipelines/deal-form";
 import { PipelineAnalytics } from "@/components/pipelines/pipeline-analytics";
+
+const PipelineSettings = dynamic(
+  () => import("@/components/pipelines/pipeline-settings").then((m) => m.PipelineSettings),
+  { ssr: false },
+);
+const DealForm = dynamic(
+  () => import("@/components/pipelines/deal-form").then((m) => m.DealForm),
+  { ssr: false },
+);
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -501,7 +509,7 @@ export default function PipelinesPage() {
       </Dialog>
 
       {/* Pipeline Settings */}
-      {selectedPipeline && (
+      {selectedPipeline && settingsOpen && (
         <PipelineSettings
           open={settingsOpen}
           onOpenChange={setSettingsOpen}
@@ -517,15 +525,17 @@ export default function PipelinesPage() {
       )}
 
       {/* Deal Form (Sheet) */}
-      <DealForm
-        open={dealFormOpen}
-        onOpenChange={setDealFormOpen}
-        deal={editingDeal}
-        pipelineId={selectedPipelineId}
-        stages={stages}
-        defaultStageId={defaultStageId}
-        onSaved={refreshDeals}
-      />
+      {dealFormOpen && (
+        <DealForm
+          open={dealFormOpen}
+          onOpenChange={setDealFormOpen}
+          deal={editingDeal}
+          pipelineId={selectedPipelineId}
+          stages={stages}
+          defaultStageId={defaultStageId}
+          onSaved={refreshDeals}
+        />
+      )}
     </div>
   );
 }

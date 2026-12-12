@@ -16,7 +16,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { UsersRound } from "lucide-react";
-import { BrandMark } from "@/components/motion/primitives";
+import { BrandMark } from "@/components/layout/brand-mark";
 import {
   buildMfaRedirectPath,
   getMfaStatus,

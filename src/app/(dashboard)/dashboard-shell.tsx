@@ -1,17 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
-import { CommandPalette } from "@/components/layout/command-palette";
 import { AccountAccessAlert } from "@/components/layout/account-access-alert";
 import { PresenceHeartbeat } from "@/components/presence/presence-heartbeat";
 import { BrowserNotificationsListener } from "@/components/notifications/browser-notifications-listener";
 import { PageEntrance } from "@/components/motion/primitives";
+
+const CommandPalette = dynamic(
+  () => import("@/components/layout/command-palette").then((m) => m.CommandPalette),
+  { ssr: false },
+);
 
 const SIDEBAR_COLLAPSED_KEY = "agentcrm.sidebar.collapsed";
 
@@ -22,6 +27,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [paletteMounted, setPaletteMounted] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
 
@@ -62,6 +68,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        setPaletteMounted(true);
         setPaletteOpen((prev) => !prev);
       }
     };
@@ -97,7 +104,10 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           onOpenSidebar={() => setSidebarOpen(true)}
           sidebarCollapsed={sidebarCollapsed}
           onExpandSidebar={toggleSidebarCollapsed}
-          onOpenCommandPalette={() => setPaletteOpen(true)}
+          onOpenCommandPalette={() => {
+            setPaletteMounted(true);
+            setPaletteOpen(true);
+          }}
         />
         <div
           ref={stageRef}
@@ -119,7 +129,9 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           </main>
         </div>
       </div>
-      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      {paletteMounted && (
+        <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      )}
     </div>
   );
 }

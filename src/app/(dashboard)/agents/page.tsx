@@ -1,14 +1,23 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 import { Bot, Loader2, Sparkles, Settings2, BarChart3 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { AiPlayground } from '@/components/agents/ai-playground';
-import { AiUsageCard } from '@/components/agents/ai-usage';
-import { AiConfig } from '@/components/settings/ai-config';
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings } from '@/lib/auth/roles';
+
+const AiUsageCard = dynamic(
+  () => import('@/components/agents/ai-usage').then((m) => m.AiUsageCard),
+  { ssr: false },
+);
+
+const AiConfig = dynamic(
+  () => import('@/components/settings/ai-config').then((m) => m.AiConfig),
+  { ssr: false },
+);
 
 type Tab = 'playground' | 'setup' | 'usage';
 
@@ -79,12 +88,12 @@ export default function AgentsPage() {
           </TabsContent>
 
           <TabsContent value="setup" className="mt-4">
-            <AiConfig />
+            {tab === 'setup' && <AiConfig />}
           </TabsContent>
 
           {canViewUsage && (
             <TabsContent value="usage" className="mt-4">
-              <AiUsageCard />
+              {tab === 'usage' && <AiUsageCard />}
             </TabsContent>
           )}
         </Tabs>

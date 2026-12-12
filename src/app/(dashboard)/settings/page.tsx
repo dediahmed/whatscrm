@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useMemo, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
@@ -8,21 +9,55 @@ import { useAuth } from '@/hooks/use-auth';
 import { useTheme } from '@/hooks/use-theme';
 import { SettingsRail } from '@/components/settings/settings-rail';
 import { SettingsOverview } from '@/components/settings/settings-overview';
-import { ProfileForm } from '@/components/settings/profile-form';
-import { SecurityPanel } from '@/components/settings/security-panel';
-import { AppearancePanel } from '@/components/settings/appearance-panel';
-import { WhatsAppConfig } from '@/components/settings/whatsapp-config';
-import { TemplateManager } from '@/components/settings/template-manager';
-import { QuickRepliesManager } from '@/components/settings/quick-replies-manager';
-import { FieldsAndTagsPanel } from '@/components/settings/fields-and-tags-panel';
-import { DealsSettings } from '@/components/settings/deals-settings';
-import { InboxSettings } from '@/components/settings/inbox-settings';
-import { MembersTab } from '@/components/settings/members-tab';
-import { ApiKeysSettings } from '@/components/settings/api-keys-settings';
 import {
   resolveSection,
   type SettingsSection,
 } from '@/components/settings/settings-sections';
+
+const ProfileForm = dynamic(
+  () => import('@/components/settings/profile-form').then((m) => m.ProfileForm),
+  { ssr: false },
+);
+const SecurityPanel = dynamic(
+  () => import('@/components/settings/security-panel').then((m) => m.SecurityPanel),
+  { ssr: false },
+);
+const AppearancePanel = dynamic(
+  () => import('@/components/settings/appearance-panel').then((m) => m.AppearancePanel),
+  { ssr: false },
+);
+const WhatsAppConfig = dynamic(
+  () => import('@/components/settings/whatsapp-config').then((m) => m.WhatsAppConfig),
+  { ssr: false },
+);
+const TemplateManager = dynamic(
+  () => import('@/components/settings/template-manager').then((m) => m.TemplateManager),
+  { ssr: false },
+);
+const QuickRepliesManager = dynamic(
+  () => import('@/components/settings/quick-replies-manager').then((m) => m.QuickRepliesManager),
+  { ssr: false },
+);
+const FieldsAndTagsPanel = dynamic(
+  () => import('@/components/settings/fields-and-tags-panel').then((m) => m.FieldsAndTagsPanel),
+  { ssr: false },
+);
+const DealsSettings = dynamic(
+  () => import('@/components/settings/deals-settings').then((m) => m.DealsSettings),
+  { ssr: false },
+);
+const InboxSettings = dynamic(
+  () => import('@/components/settings/inbox-settings').then((m) => m.InboxSettings),
+  { ssr: false },
+);
+const MembersTab = dynamic(
+  () => import('@/components/settings/members-tab').then((m) => m.MembersTab),
+  { ssr: false },
+);
+const ApiKeysSettings = dynamic(
+  () => import('@/components/settings/api-keys-settings').then((m) => m.ApiKeysSettings),
+  { ssr: false },
+);
 
 // `useSearchParams` opts this page out of static prerendering unless it
 // sits under a Suspense boundary. Without one, the production build hits
@@ -70,19 +105,33 @@ function SettingsPageInner() {
     [mode, defaultCurrency],
   );
 
-  const panel: Record<SettingsSection, ReactNode> = {
-    overview: <SettingsOverview onSelect={go} />,
-    profile: <ProfileForm />,
-    security: <SecurityPanel />,
-    appearance: <AppearancePanel />,
-    whatsapp: <WhatsAppConfig />,
-    templates: <TemplateManager />,
-    'quick-replies': <QuickRepliesManager />,
-    fields: <FieldsAndTagsPanel />,
-    inbox: <InboxSettings />,
-    deals: <DealsSettings />,
-    members: <MembersTab />,
-    api: <ApiKeysSettings />,
+  const renderPanel = (active: SettingsSection): ReactNode => {
+    switch (active) {
+      case 'overview':
+        return <SettingsOverview onSelect={go} />;
+      case 'profile':
+        return <ProfileForm />;
+      case 'security':
+        return <SecurityPanel />;
+      case 'appearance':
+        return <AppearancePanel />;
+      case 'whatsapp':
+        return <WhatsAppConfig />;
+      case 'templates':
+        return <TemplateManager />;
+      case 'quick-replies':
+        return <QuickRepliesManager />;
+      case 'fields':
+        return <FieldsAndTagsPanel />;
+      case 'inbox':
+        return <InboxSettings />;
+      case 'deals':
+        return <DealsSettings />;
+      case 'members':
+        return <MembersTab />;
+      case 'api':
+        return <ApiKeysSettings />;
+    }
   };
 
   return (
@@ -98,7 +147,7 @@ function SettingsPageInner() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[236px_minmax(0,1fr)] lg:items-start">
         <SettingsRail active={section} onSelect={go} hints={hints} />
-        <div className="min-w-0">{panel[section]}</div>
+        <div className="min-w-0">{renderPanel(section)}</div>
       </div>
     </div>
   );

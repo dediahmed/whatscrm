@@ -31,7 +31,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useTotalUnread } from "@/hooks/use-total-unread";
 import { useUnreadNotifications } from "@/hooks/use-unread-notifications";
 import type { AccountRole } from "@/lib/auth/roles";
-import { BrandMark } from "@/components/motion/primitives";
+import { BrandMark } from "@/components/layout/brand-mark";
 import {
   Avatar,
   AvatarFallback,
