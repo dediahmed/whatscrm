@@ -6,7 +6,16 @@
 // whether the account is on OpenAI or Anthropic.
 // ============================================================
 
-export type AiProvider = 'openai' | 'anthropic' | 'openai_compatible'
+export type AiProvider = 'openai' | 'anthropic' | 'google' | 'openai_compatible'
+
+export function isAiProvider(value: unknown): value is AiProvider {
+  return (
+    value === 'openai' ||
+    value === 'anthropic' ||
+    value === 'google' ||
+    value === 'openai_compatible'
+  )
+}
 
 /**
  * Account AI setup, decrypted and ready to use. Produced by

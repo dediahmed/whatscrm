@@ -230,6 +230,29 @@ BEGIN
     RAISE EXCEPTION 'SECURITY DEFINER RPCs must enforce AAL2 — migration 063 did not apply';
   END IF;
 
+  IF to_regclass('public.ai_playground_sessions') IS NULL
+     OR to_regclass('public.ai_playground_messages') IS NULL THEN
+    RAISE EXCEPTION 'playground history tables are missing — migration 064 did not apply';
+  END IF;
+
+  IF (
+    SELECT COUNT(*) FROM pg_policies
+    WHERE schemaname = 'public'
+      AND policyname = 'Require AAL2 authentication'
+      AND permissive = 'RESTRICTIVE'
+      AND tablename IN ('ai_playground_sessions', 'ai_playground_messages')
+  ) <> 2 THEN
+    RAISE EXCEPTION 'playground history AAL2 restrictive policies are missing — migration 064 did not apply';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'ai_configs_provider_check'
+      AND pg_get_constraintdef(oid) LIKE '%google%'
+  ) THEN
+    RAISE EXCEPTION 'ai_configs_provider_check must allow google — migration 064 did not apply';
+  END IF;
+
   RAISE NOTICE 'schema verification passed';
 END
 $$;

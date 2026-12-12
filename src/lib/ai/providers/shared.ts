@@ -74,12 +74,15 @@ export async function providerHttpError(
   }
 
   const { status } = res
-  const code =
-    status === 401 || status === 403
-      ? 'invalid_key'
-      : status === 429
-        ? 'rate_limited'
-        : 'provider_error'
+  const isInvalidKey =
+    status === 401 ||
+    status === 403 ||
+    (status === 400 && /api key not valid|api_key_invalid/i.test(detail))
+  const code = isInvalidKey
+    ? 'invalid_key'
+    : status === 429
+      ? 'rate_limited'
+      : 'provider_error'
   const base =
     code === 'invalid_key'
       ? t('ai.invalidKey', { provider })

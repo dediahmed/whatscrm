@@ -2327,7 +2327,7 @@
     },
     "aiConfig": {
       "title": "Agent setup",
-      "description": "Bring your own OpenAI, Anthropic, or OpenAI-compatible API key. wacrm calls the provider directly with your key — no per-seat AI fees, and your data stays yours. This powers AI-drafted replies in the inbox, the auto-reply bot, and the Playground.",
+      "description": "Bring your own OpenAI, Anthropic, Google Gemini, or OpenAI-compatible API key. wacrm calls the provider directly with your key — no per-seat AI fees, and your data stays yours. This powers AI-drafted replies in the inbox, the auto-reply bot, and the Playground.",
       "adminOnlyConfig": "Only admins and owners can change the AI configuration.",
       "loadFailed": "Failed to load AI configuration",
       "providerAndKey": "Provider & key",
@@ -2587,7 +2587,17 @@
       "placeholder": "Type a customer message…",
       "notConfigured": "No agent configured yet — finish Setup first.",
       "noReply": "Couldn't get a reply.",
-      "unreachable": "Couldn't reach the agent."
+      "unreachable": "Couldn't reach the agent.",
+      "newChat": "New chat",
+      "historyTitle": "History",
+      "historyEmpty": "No conversations yet",
+      "historyEmptyHint": "Start chatting to save conversations here.",
+      "historyLoadFailed": "Failed to load conversation history.",
+      "sessionLoadFailed": "Failed to load conversation.",
+      "sessionDeleteFailed": "Failed to delete conversation.",
+      "sessionDeleted": "Conversation deleted.",
+      "deleteSession": "Delete conversation",
+      "messagesCount": "{count, plural, =1 {# msg} other {# msgs}}"
     },
     "usage": {
       "title": "Token usage",
@@ -3056,7 +3066,7 @@
       "pausedRequired": "paused (boolean) is required",
       "updateConversationFailed": "Failed to update conversation",
       "loadConfigFailed": "Failed to load AI configuration",
-      "providerInvalid": "provider must be \"openai\", \"anthropic\", or \"openai_compatible\"",
+      "providerInvalid": "provider must be \"openai\", \"anthropic\", \"google\", or \"openai_compatible\"",
       "baseUrlRequired": "base_url is required for openai_compatible",
       "baseUrlInvalid": "base_url must be a valid http(s) URL",
       "modelRequired": "model is required",

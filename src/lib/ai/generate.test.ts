@@ -308,3 +308,96 @@ describe('generateReply — OpenAI-compatible', () => {
     expect(fetchMock.mock.calls[0][1].redirect).toBe('manual')
   })
 })
+
+describe('generateReply — Google Gemini', () => {
+  it('calls generateContent with x-goog-api-key header, strips leading model turns & thought parts', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      okResponse({
+        candidates: [
+          {
+            content: {
+              parts: [
+                { thought: true, text: 'Internal reasoning' },
+                { text: 'Hello from Gemini!' },
+              ],
+            },
+          },
+        ],
+        usageMetadata: {
+          promptTokenCount: 25,
+          candidatesTokenCount: 5,
+          totalTokenCount: 30,
+        },
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const res = await generateReply({
+      config: config({
+        provider: 'google',
+        model: 'models/gemini-2.5-flash',
+        apiKey: 'AIza-secret',
+      }),
+      systemPrompt: 'sys',
+      messages: [
+        { role: 'assistant', content: 'Welcome!' },
+        { role: 'user', content: 'Hi' },
+        { role: 'user', content: 'Are you open?' },
+      ],
+    })
+
+    expect(res).toEqual({
+      text: 'Hello from Gemini!',
+      handoff: false,
+      usage: { promptTokens: 25, completionTokens: 5, totalTokens: 30 },
+    })
+    const [url, opts] = fetchMock.mock.calls[0]
+    expect(url).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+    )
+    expect(url).not.toContain('key=')
+    expect(opts.headers['x-goog-api-key']).toBe('AIza-secret')
+    const body = JSON.parse(opts.body)
+    expect(body.systemInstruction).toEqual({ parts: [{ text: 'sys' }] })
+    expect(body.contents).toEqual([
+      { role: 'user', parts: [{ text: 'Hi\n\nAre you open?' }] },
+    ])
+  })
+
+  it('detects [[HANDOFF]] in Gemini replies', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        okResponse({
+          candidates: [{ content: { parts: [{ text: '[[HANDOFF]]' }] } }],
+        }),
+      ),
+    )
+    const res = await generateReply({
+      config: config({ provider: 'google', model: 'gemini-2.5-flash' }),
+      systemPrompt: 'sys',
+      messages: [{ role: 'user', content: 'Transfer me' }],
+    })
+    expect(res.handoff).toBe(true)
+    expect(res.text).toBe('')
+  })
+
+  it('maps HTTP 400 API key errors to invalid_key (401)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        errResponse(400, { error: { message: 'API key not valid. Please pass a valid API key.' } }),
+      ),
+    )
+    await expect(
+      generateReply({
+        config: config({ provider: 'google', model: 'gemini-2.5-flash' }),
+        systemPrompt: 'sys',
+        messages: [{ role: 'user', content: 'Hi' }],
+      }),
+    ).rejects.toMatchObject({
+      code: 'invalid_key',
+      status: 401,
+    })
+  })
+})

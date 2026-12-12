@@ -2327,7 +2327,7 @@
     },
     "aiConfig": {
       "title": "Configuração do agente",
-      "description": "Use sua própria chave da OpenAI, Anthropic ou de uma API compatível com OpenAI. O wacrm acessa o provedor diretamente com sua chave — sem cobrança de IA por usuário, e seus dados continuam sob seu controle. Essa configuração é usada nas respostas redigidas por IA na caixa de entrada, no bot de resposta automática e na Área de testes.",
+      "description": "Use sua própria chave da OpenAI, Anthropic, Google Gemini ou de uma API compatível com OpenAI. O wacrm acessa o provedor diretamente com sua chave — sem cobrança de IA por usuário, e seus dados continuam sob seu controle. Essa configuração é usada nas respostas redigidas por IA na caixa de entrada, no bot de resposta automática e na Área de testes.",
       "adminOnlyConfig": "Somente administradores e proprietários podem alterar a configuração de IA.",
       "loadFailed": "Falha ao carregar a configuração de IA",
       "providerAndKey": "Provedor e chave",
@@ -2587,7 +2587,17 @@
       "placeholder": "Digite uma mensagem de cliente…",
       "notConfigured": "Nenhum agente configurado ainda — conclua a Configuração primeiro.",
       "noReply": "Não foi possível obter uma resposta.",
-      "unreachable": "Não foi possível conectar ao agente."
+      "unreachable": "Não foi possível conectar ao agente.",
+      "newChat": "Nova conversa",
+      "historyTitle": "Histórico",
+      "historyEmpty": "Nenhuma conversa ainda",
+      "historyEmptyHint": "Comece a conversar para salvar conversas aqui.",
+      "historyLoadFailed": "Falha ao carregar o histórico de conversas.",
+      "sessionLoadFailed": "Falha ao carregar a conversa.",
+      "sessionDeleteFailed": "Falha ao excluir a conversa.",
+      "sessionDeleted": "Conversa excluída.",
+      "deleteSession": "Excluir conversa",
+      "messagesCount": "{count, plural, =1 {# msg} other {# msgs}}"
     },
     "usage": {
       "title": "Uso de tokens",
@@ -3056,7 +3066,7 @@
       "pausedRequired": "paused (booleano) é obrigatório",
       "updateConversationFailed": "Falha ao atualizar a conversa",
       "loadConfigFailed": "Falha ao carregar a configuração de IA",
-      "providerInvalid": "O provedor deve ser \"openai\", \"anthropic\" ou \"openai_compatible\"",
+      "providerInvalid": "O provedor deve ser \"openai\", \"anthropic\", \"google\" ou \"openai_compatible\"",
       "baseUrlRequired": "base_url é obrigatório para openai_compatible",
       "baseUrlInvalid": "base_url deve ser uma URL http(s) válida",
       "modelRequired": "O modelo é obrigatório",
