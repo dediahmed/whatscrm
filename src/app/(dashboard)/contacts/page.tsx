@@ -172,6 +172,7 @@ export default function ContactsPage() {
     let contactRows: Contact[];
     let count: number;
     let countIsExact = true;
+    let embeddedTagsByContact: Record<string, string[]> | null = null;
 
     if (selectedTagIds.length > 0) {
       // Tag filter active — resolve it server-side (join + distinct +
@@ -197,7 +198,7 @@ export default function ContactsPage() {
     } else {
       let query = supabase
         .from('contacts')
-        .select('*', { count: 'exact' })
+        .select('*, contact_tags(tag_id)', { count: 'exact' })
         .order('created_at', { ascending: false })
         .range(from, to);
 
@@ -218,7 +219,18 @@ export default function ContactsPage() {
         setLoading(false);
         return;
       }
-      contactRows = data ?? [];
+      type ContactRowWithTags = Contact & {
+        contact_tags?: { tag_id: string }[] | null;
+      };
+      const rawRows = (data ?? []) as ContactRowWithTags[];
+      embeddedTagsByContact = {};
+      contactRows = rawRows.map((row) => {
+        const { contact_tags: rawTags, ...plain } = row;
+        if (Array.isArray(rawTags) && rawTags.length > 0) {
+          embeddedTagsByContact![plain.id] = rawTags.map((ct) => ct.tag_id);
+        }
+        return plain as Contact;
+      });
       count = exactCount ?? 0;
     }
 
@@ -237,19 +249,23 @@ export default function ContactsPage() {
       return;
     }
 
-    // Fetch tags for these contacts
-    const contactIds = contactRows.map((c) => c.id);
-    const { data: contactTags } = await supabase
-      .from('contact_tags')
-      .select('contact_id, tag_id')
-      .in('contact_id', contactIds);
-    if (seq !== fetchSeq.current) return; // superseded by a newer fetch
+    let tagsByContact: Record<string, string[]>;
+    if (embeddedTagsByContact !== null) {
+      tagsByContact = embeddedTagsByContact;
+    } else {
+      const contactIds = contactRows.map((c) => c.id);
+      const { data: contactTags } = await supabase
+        .from('contact_tags')
+        .select('contact_id, tag_id')
+        .in('contact_id', contactIds);
+      if (seq !== fetchSeq.current) return; // superseded by a newer fetch
 
-    const tagsByContact: Record<string, string[]> = {};
-    contactTags?.forEach((ct) => {
-      if (!tagsByContact[ct.contact_id]) tagsByContact[ct.contact_id] = [];
-      tagsByContact[ct.contact_id].push(ct.tag_id);
-    });
+      tagsByContact = {};
+      contactTags?.forEach((ct) => {
+        if (!tagsByContact[ct.contact_id]) tagsByContact[ct.contact_id] = [];
+        tagsByContact[ct.contact_id].push(ct.tag_id);
+      });
+    }
 
     setContactsRaw(contactRows);
     setContactTagIds(tagsByContact);

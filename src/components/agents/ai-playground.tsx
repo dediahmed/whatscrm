@@ -81,7 +81,16 @@ interface UiMessage {
   toolEvents?: ToolTraceEvent[]
 }
 
+export interface InitialAiConfigPayload {
+  configured?: boolean
+  provider?: AiProvider
+  model?: string
+  base_url?: string | null
+  connected_providers?: ConnectedProviderSummary[]
+}
+
 export interface AiPlaygroundProps {
+  initialConfig?: InitialAiConfigPayload | null
   onGoToSetup?: () => void
 }
 
@@ -224,8 +233,9 @@ function attachmentIcon(kind: StoredChatAttachment['kind']) {
   return <FileText className="h-3.5 w-3.5 shrink-0" />
 }
 
-export function AiPlayground({ onGoToSetup }: AiPlaygroundProps) {
+export function AiPlayground({ initialConfig, onGoToSetup }: AiPlaygroundProps) {
   const t = useTranslations('Agents.playground')
+  const initialConfigRef = useRef(initialConfig ?? null)
 
   // Initialization & workspace data
   const [initLoading, setInitLoading] = useState(true)
@@ -317,16 +327,17 @@ export function AiPlayground({ onGoToSetup }: AiPlaygroundProps) {
 
     async function loadInitial() {
       try {
+        const preloaded = initialConfigRef.current
         const [cfgRes, sessRes, kbRes] = await Promise.all([
-          fetch('/api/ai/config'),
+          preloaded ? Promise.resolve(null) : fetch('/api/ai/config'),
           fetch('/api/ai/playground/sessions'),
           fetch('/api/ai/knowledge'),
         ])
 
         if (!active) return
 
-        if (cfgRes.ok) {
-          const cfg = await cfgRes.json()
+        const cfg = preloaded ?? (cfgRes?.ok ? await cfgRes.json() : null)
+        if (cfg) {
           const list: ConnectedProviderSummary[] = Array.isArray(cfg.connected_providers)
             ? cfg.connected_providers
             : cfg.configured && cfg.provider && cfg.model

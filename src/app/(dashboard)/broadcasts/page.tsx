@@ -57,13 +57,25 @@ function RateCell({
   );
 }
 
+type BroadcastListItem = Pick<
+  Broadcast,
+  | 'id'
+  | 'name'
+  | 'template_name'
+  | 'total_recipients'
+  | 'delivered_count'
+  | 'read_count'
+  | 'status'
+  | 'created_at'
+>;
+
 export default function BroadcastsPage() {
   const router = useRouter();
   const t = useTranslations('Broadcasts.page');
   const tStatus = useTranslations('Broadcasts.status');
   const tGate = useTranslations('GatedButton');
   const canCreate = useCan('send-messages');
-  const [broadcasts, setBroadcasts] = useState<Broadcast[]>([]);
+  const [broadcasts, setBroadcasts] = useState<BroadcastListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -75,7 +87,9 @@ export default function BroadcastsPage() {
       const supabase = createClient();
       const { data, error: fetchError } = await supabase
         .from('broadcasts')
-        .select('*')
+        .select(
+          'id, name, template_name, total_recipients, delivered_count, read_count, status, created_at',
+        )
         .order('created_at', { ascending: false });
 
       if (fetchError) throw fetchError;

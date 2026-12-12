@@ -5,7 +5,10 @@ import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 import { Bot, Loader2, Sparkles, Settings2, BarChart3 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { AiPlayground } from '@/components/agents/ai-playground';
+import {
+  AiPlayground,
+  type InitialAiConfigPayload,
+} from '@/components/agents/ai-playground';
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings } from '@/lib/auth/roles';
 
@@ -27,6 +30,8 @@ export default function AgentsPage() {
   const canViewUsage = accountRole ? canEditSettings(accountRole) : false;
   const [tab, setTab] = useState<Tab>('playground');
   const [decided, setDecided] = useState(false);
+  const [initialConfig, setInitialConfig] =
+    useState<InitialAiConfigPayload | null>(null);
 
   // Land first-time users on Setup, returning users on the Playground.
   useEffect(() => {
@@ -34,8 +39,11 @@ export default function AgentsPage() {
     (async () => {
       try {
         const res = await fetch('/api/ai/config');
-        const data = await res.json().catch(() => ({}));
-        if (!cancelled) setTab(data?.configured ? 'playground' : 'setup');
+        const data = await res.json().catch(() => null);
+        if (!cancelled) {
+          if (res.ok && data) setInitialConfig(data as InitialAiConfigPayload);
+          setTab(data?.configured ? 'playground' : 'setup');
+        }
       } catch {
         if (!cancelled) setTab('setup');
       } finally {
@@ -84,7 +92,10 @@ export default function AgentsPage() {
           </TabsList>
 
           <TabsContent value="playground" className="mt-4">
-            <AiPlayground onGoToSetup={() => setTab('setup')} />
+            <AiPlayground
+              initialConfig={initialConfig}
+              onGoToSetup={() => setTab('setup')}
+            />
           </TabsContent>
 
           <TabsContent value="setup" className="mt-4">
