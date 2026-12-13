@@ -163,7 +163,7 @@ vi.mock("@/lib/supabase/admin", () => {
   };
 });
 
-vi.mock("./meta-send", () => ({
+vi.mock("@/lib/whatsapp/engine-send", () => ({
   engineSendText: vi.fn(async () => ({ whatsapp_message_id: "m1" })),
   engineSendTemplate: vi.fn(async () => ({ whatsapp_message_id: "m1" })),
   engineSendInteractive: vi.fn(async () => ({ whatsapp_message_id: "m1" })),
@@ -179,7 +179,7 @@ import {
   runAutomationsForTrigger,
   triggerMatches,
 } from "./engine";
-import { engineSendInteractive, engineSendText } from "./meta-send";
+import { engineSendInteractive, engineSendText } from "@/lib/whatsapp/engine-send";
 import type { Automation, KeywordMatchTriggerConfig } from "@/types";
 
 const ACCOUNT = "acct-1";

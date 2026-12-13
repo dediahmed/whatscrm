@@ -78,7 +78,7 @@ vi.mock("@/lib/supabase/admin", () => {
   };
 });
 
-vi.mock("./meta-send", () => ({
+vi.mock("@/lib/whatsapp/engine-send", () => ({
   engineSendText: vi.fn(async () => ({ whatsapp_message_id: "wamid.1" })),
   engineSendMedia: vi.fn(async () => ({ whatsapp_message_id: "wamid.2" })),
   engineSendInteractiveButtons: h.sendButtons,
@@ -97,7 +97,7 @@ import {
 import type {
   engineSendInteractiveButtons,
   engineSendInteractiveList,
-} from "./meta-send";
+} from "@/lib/whatsapp/engine-send";
 import type { ParsedInbound } from "./types";
 
 describe("matchReplyId", () => {

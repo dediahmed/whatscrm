@@ -10,7 +10,7 @@ import { latestUserMessage } from './query'
 import {
   engineSendText,
   loadAccountMetaCredentials,
-} from '@/lib/flows/meta-send'
+} from '@/lib/whatsapp/engine-send'
 import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
 

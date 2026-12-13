@@ -13,7 +13,7 @@ vi.mock("@/lib/supabase/admin", async () => {
   return { supabaseAdmin: () => createFakeDb(h.tables as FakeTables, h.failingTables) };
 });
 
-vi.mock("./meta-send", () => ({
+vi.mock("@/lib/whatsapp/engine-send", () => ({
   engineSendText: h.sendText,
   engineSendMedia: vi.fn(async () => ({ whatsapp_message_id: "wamid.media" })),
   engineSendInteractiveButtons: h.sendButtons,
