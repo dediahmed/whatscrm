@@ -27,6 +27,11 @@
 
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import { NextIntlClientProvider } from 'next-intl';
+import { getLocale, getMessages } from 'next-intl/server';
+import { pickMessages } from '@/lib/i18n/pick-messages';
+
+const JOIN_NAMESPACES = ['JoinPage', 'Settings.roles'] as const;
 
 export const metadata: Metadata = {
   referrer: 'no-referrer',
@@ -35,10 +40,18 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function JoinLayout({ children }: { children: ReactNode }) {
+export default async function JoinLayout({ children }: { children: ReactNode }) {
+  const [locale, messages] = await Promise.all([getLocale(), getMessages()]);
+  const scopedMessages = pickMessages(
+    messages as Record<string, unknown>,
+    JOIN_NAMESPACES
+  );
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      {children}
-    </div>
+    <NextIntlClientProvider locale={locale} messages={scopedMessages}>
+      <div className="flex min-h-screen items-center justify-center bg-background px-4">
+        {children}
+      </div>
+    </NextIntlClientProvider>
   );
 }

@@ -365,7 +365,9 @@
       "clearAll": "Limpar tudo",
       "noConversations": "Nenhuma conversa encontrada",
       "noMessagesYet": "Nenhuma mensagem ainda",
-      "unknown": "Desconhecido"
+      "unknown": "Desconhecido",
+      "loadMore": "Carregar conversas anteriores",
+      "loadingMore": "Carregando…"
     },
     "messageThread": {
       "backToConversations": "Voltar às conversas",

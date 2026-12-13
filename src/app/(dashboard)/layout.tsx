@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getMessages } from "next-intl/server";
+import { loadInitialAuth } from "@/lib/auth/server-initial-auth";
 import { DashboardShell } from "./dashboard-shell";
 
 // Server layout whose only job is to declare "do not index" metadata
@@ -19,10 +22,20 @@ export const metadata: Metadata = {
   },
 };
 
-export default function DashboardLayout({
+export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  return <DashboardShell>{children}</DashboardShell>;
+  const [locale, messages, initialAuth] = await Promise.all([
+    getLocale(),
+    getMessages(),
+    loadInitialAuth(),
+  ]);
+
+  return (
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      <DashboardShell initialAuth={initialAuth}>{children}</DashboardShell>
+    </NextIntlClientProvider>
+  );
 }

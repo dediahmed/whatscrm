@@ -45,6 +45,8 @@ const STATUS_COLORS: Record<ConversationStatus, string> = {
   closed: "bg-muted-foreground",
 };
 
+const CONVERSATION_PAGE_SIZE = 200;
+
 
 export function ConversationList({
   activeConversationId,
@@ -80,6 +82,8 @@ export function ConversationList({
     return () => window.clearInterval(id);
   }, []);
   const [loading, setLoading] = useState(true);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   // Contact-based filters (issue #272). Tags use OR logic (a conversation
   // matches if its contact carries any selected tag), consistent with
   // Broadcast audience filtering. Company is an exact match on the field.
@@ -112,7 +116,8 @@ export function ConversationList({
       const { data, error } = await supabase
         .from("conversations")
         .select(CONVERSATION_SELECT)
-        .order("last_message_at", { ascending: false });
+        .order("last_message_at", { ascending: false })
+        .limit(CONVERSATION_PAGE_SIZE + 1);
 
       if (cancelled) return;
 
@@ -128,7 +133,13 @@ export function ConversationList({
         return;
       }
 
-      onConversationsLoadedRef.current(normalizeConversations(data ?? []));
+      const rows = data ?? [];
+      const moreAvailable = rows.length > CONVERSATION_PAGE_SIZE;
+      const sliced = moreAvailable
+        ? rows.slice(0, CONVERSATION_PAGE_SIZE)
+        : rows;
+      onConversationsLoadedRef.current(normalizeConversations(sliced));
+      setHasMore(moreAvailable);
       setLoading(false);
     })();
 
@@ -139,6 +150,49 @@ export function ConversationList({
     // the realtime channel reconnects or the tab regains focus — catches
     // up on any events sent while the WS was disconnected or throttled.
   }, [resyncToken]);
+
+  const loadMoreConversations = useCallback(async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const supabase = createClient();
+      const offset = conversations.length;
+      const { data, error } = await supabase
+        .from("conversations")
+        .select(CONVERSATION_SELECT)
+        .order("last_message_at", { ascending: false })
+        .range(offset, offset + CONVERSATION_PAGE_SIZE);
+
+      if (error) {
+        console.error("Failed to fetch more conversations:", {
+          message: error.message,
+          details: error.details,
+          hint: error.hint,
+          code: error.code,
+        });
+        return;
+      }
+
+      const rows = data ?? [];
+      const moreAvailable = rows.length > CONVERSATION_PAGE_SIZE;
+      const sliced = moreAvailable
+        ? rows.slice(0, CONVERSATION_PAGE_SIZE)
+        : rows;
+      const next = normalizeConversations(sliced);
+      const seen = new Set(conversations.map((c) => c.id));
+      const merged = [...conversations];
+      for (const conv of next) {
+        if (!seen.has(conv.id)) {
+          seen.add(conv.id);
+          merged.push(conv);
+        }
+      }
+      onConversationsLoadedRef.current(merged);
+      setHasMore(moreAvailable);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [conversations, hasMore, loadingMore]);
 
   // Tag definitions for the filter picker — loaded once so labels/colours
   // stay stable regardless of which conversations happen to be loaded.
@@ -440,6 +494,18 @@ export function ConversationList({
                 t={t}
               />
             ))}
+            {hasMore && (
+              <div className="p-2">
+                <button
+                  type="button"
+                  onClick={loadMoreConversations}
+                  disabled={loadingMore}
+                  className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {loadingMore ? t("loadingMore") : t("loadMore")}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </ScrollArea>

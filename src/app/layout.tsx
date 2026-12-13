@@ -6,6 +6,7 @@ import Script from "next/script";
 import "./globals.css";
 import { ThemeProvider } from "@/hooks/use-theme";
 import { ThemedToaster } from "@/components/themed-toaster";
+import { pickMessages } from "@/lib/i18n/pick-messages";
 import {
   DEFAULT_MODE,
   DEFAULT_THEME,
@@ -120,7 +121,10 @@ export default async function RootLayout({
         />
       </head>
       <body className="min-h-full bg-background text-foreground font-sans">
-        <NextIntlClientProvider messages={messages} locale={locale}>
+        <NextIntlClientProvider
+          messages={pickMessages(messages as Record<string, unknown>, ["Metadata"])}
+          locale={locale}
+        >
           <ThemeProvider>
             {children}
             <ThemedToaster />

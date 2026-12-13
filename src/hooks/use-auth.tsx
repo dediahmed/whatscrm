@@ -21,7 +21,7 @@ import {
   type AccountRole,
 } from "@/lib/auth/roles";
 
-interface Profile {
+export interface Profile {
   id: string;
   full_name: string | null;
   email: string;
@@ -30,12 +30,18 @@ interface Profile {
   account_role: AccountRole | null;
 }
 
-interface AccountSummary {
+export interface AccountSummary {
   id: string;
   name: string;
   /** Default deal currency (ISO-4217). NOT NULL DEFAULT 'USD' in the
    *  DB (migration 021); narrowed to DEFAULT_CURRENCY when absent. */
   default_currency: string;
+}
+
+export interface InitialAuthState {
+  user: User | null;
+  profile: Profile | null;
+  account: AccountSummary | null;
 }
 
 /**
@@ -148,11 +154,22 @@ interface ProfileRow {
  * Makes ONE getSession() call for the whole tree instead of one per
  * component, avoiding internal lock contention in the Supabase client.
  */
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [account, setAccount] = useState<AccountSummary | null>(null);
-  const [loading, setLoading] = useState(true);
+export function AuthProvider({
+  children,
+  initialAuth,
+}: {
+  children: ReactNode;
+  initialAuth?: InitialAuthState | null;
+}) {
+  const hasInitialProfile = Boolean(initialAuth?.user && initialAuth?.profile);
+  const [user, setUser] = useState<User | null>(initialAuth?.user ?? null);
+  const [profile, setProfile] = useState<Profile | null>(
+    initialAuth?.profile ?? null
+  );
+  const [account, setAccount] = useState<AccountSummary | null>(
+    initialAuth?.account ?? null
+  );
+  const [loading, setLoading] = useState(!initialAuth?.user);
   // Why the account/role couldn't be established, when it couldn't.
   // Null on the happy path.
   const [statusDetail, setStatusDetail] = useState<string | null>(null);
@@ -160,12 +177,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // local cookie read); the profile fetch crosses the network and
   // settles later. Callers that gate on `profile.*` need to know which
   // window they're in — see the type doc above.
-  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileLoading, setProfileLoading] = useState(!hasInitialProfile);
 
   // Tracks the user ID we've successfully initiated/completed fetching
   // a profile for. This prevents redundant re-fetches and toggling
   // profileLoading back to true on window focus events/token refresh.
-  const lastFetchedUserIdRef = useRef<string | null>(null);
+  const lastFetchedUserIdRef = useRef<string | null>(
+    hasInitialProfile ? initialAuth?.user?.id ?? null : null
+  );
 
   // Shared across init, auth-state-change listener, and the exposed
   // refreshProfile() callback. Reads the current session's user id and
@@ -292,13 +311,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const supabase = createClient();
     let mounted = true;
 
-    const safetyTimer = setTimeout(() => {
-      if (mounted) {
-        console.warn("[AuthProvider] getSession() timed out after 3s");
-        setLoading(false);
-        setProfileLoading(false);
-      }
-    }, 3000);
+    let safetyTimer: ReturnType<typeof setTimeout> | undefined;
 
     const init = async () => {
       try {
@@ -322,11 +335,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         console.error("[AuthProvider] init threw:", err);
       } finally {
         if (mounted) setLoading(false);
-        clearTimeout(safetyTimer);
+        if (safetyTimer) clearTimeout(safetyTimer);
       }
     };
 
-    init();
+    if (!hasInitialProfile) {
+      safetyTimer = setTimeout(() => {
+        if (mounted) {
+          console.warn("[AuthProvider] getSession() timed out after 3s");
+          setLoading(false);
+          setProfileLoading(false);
+        }
+      }, 3000);
+      init();
+    }
 
     const onWindowFocus = () => {
       void supabase.auth.getUser().then(({ data: { user: activeUser }, error }) => {
@@ -364,11 +386,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => {
       mounted = false;
-      clearTimeout(safetyTimer);
+      if (safetyTimer) clearTimeout(safetyTimer);
       window.removeEventListener("focus", onWindowFocus);
       subscription.unsubscribe();
     };
-  }, [fetchProfile]);
+  }, [fetchProfile, hasInitialProfile]);
 
   const signOut = useCallback(async () => {
     const supabase = createClient();
