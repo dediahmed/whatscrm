@@ -21,7 +21,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/dashboard/skeleton';
-import { BarChart } from '@/components/tremor/bar-chart';
+import { BarChart } from '@/components/ui/bar-chart';
 import { formatCompactNumber } from '@/lib/currency';
 import { parseISO } from 'date-fns';
 
