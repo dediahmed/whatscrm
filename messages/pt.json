@@ -1280,6 +1280,7 @@
         "send_message": "Enviar mensagem",
         "send_buttons": "Enviar botões",
         "send_list": "Enviar lista",
+        "send_catalog": "Enviar catálogo / produto",
         "send_template": "Enviar modelo",
         "add_tag": "Adicionar tag",
         "remove_tag": "Remover tag",
@@ -1323,6 +1324,10 @@
         "time_based": {
           "label": "Por horário",
           "hint": "Em um agendamento recorrente"
+        },
+        "order_received": {
+          "label": "Pedido do WhatsApp recebido",
+          "hint": "Quando um cliente envia um carrinho do seu catálogo"
         }
       },
       "trigger": "Gatilho",
@@ -2696,6 +2701,9 @@
   "Interactive": {
     "replyButtons": "Botões de resposta",
     "list": "Lista",
+    "catalog": "Catálogo",
+    "product": "Produto",
+    "productList": "Lista de produtos",
     "body": "Corpo",
     "bodyPlaceholder": "O que o cliente lê acima das opções",
     "header": "Cabeçalho (opcional)",

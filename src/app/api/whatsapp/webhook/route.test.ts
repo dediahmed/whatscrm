@@ -43,6 +43,8 @@ const h = vi.hoisted(() => ({
     broadcastRecipient: null as { id: string; status: string } | null,
     /** Patches applied to that broadcast_recipients row. */
     recipientUpdates: [] as Record<string, unknown>[],
+    /** Deals created from inbound WhatsApp cart orders. */
+    dealInserts: [] as Record<string, unknown>[],
   },
 }))
 
@@ -226,6 +228,35 @@ vi.mock('@supabase/supabase-js', () => ({
               }
             },
           }
+        case 'pipelines':
+          return {
+            select: () => ({
+              eq: () => ({
+                order: () => ({
+                  order: () => ({
+                    limit: () => Promise.resolve({ data: [{ id: 'pipe-1' }], error: null }),
+                  }),
+                }),
+              }),
+            }),
+          }
+        case 'pipeline_stages':
+          return {
+            select: () => ({
+              eq: () => ({
+                order: () => ({
+                  limit: () => Promise.resolve({ data: [{ id: 'stage-1' }], error: null }),
+                }),
+              }),
+            }),
+          }
+        case 'deals':
+          return {
+            insert: (row: Record<string, unknown>) => {
+              h.state.dealInserts.push(row)
+              return Promise.resolve({ error: null })
+            },
+          }
         default:
           throw new Error(`unexpected table: ${table}`)
       }
@@ -386,6 +417,7 @@ beforeEach(() => {
   h.state.messageUpsertResult = [{ id: 'msg-1' }]
   h.state.firstInboundUnclaimed = true
   h.state.firstInboundClaims = 0
+  h.state.dealInserts = []
   h.state.replyContextParent = null
   h.state.conversation = { id: 'conv-1', unread_count: 0, account_id: 'acc-1' }
   h.state.upsertCalls = []
@@ -1249,5 +1281,55 @@ describe('inbound webhook: first_inbound_message fires once', () => {
     h.state.messageUpsertResult = []
     await runWebhook()
     expect(h.state.firstInboundClaims).toBe(0)
+  })
+})
+
+describe('inbound webhook: cart order messages trigger order_received', () => {
+  it('persists interactive order payload and dispatches order_received automation trigger', async () => {
+    await runWebhook({
+      from: '15551230000',
+      id: 'wamid.ORDER100',
+      timestamp: '1700000000',
+      type: 'order',
+      order: {
+        catalog_id: 'cat_500',
+        text: 'Express shipping',
+        product_items: [
+          {
+            product_retailer_id: 'SKU-10',
+            quantity: 2,
+            item_price: 25,
+            currency: 'USD',
+          },
+        ],
+      },
+    })
+
+    const upserted = h.state.upsertCalls[0]?.row
+    expect(upserted?.content_type).toBe('interactive')
+    expect(upserted?.interactive_payload).toMatchObject({
+      kind: 'order',
+      total_amount: 50,
+      currency: 'USD',
+    })
+    expect(h.state.dealInserts).toHaveLength(1)
+    expect(h.state.dealInserts[0]).toMatchObject({
+      pipeline_id: 'pipe-1',
+      stage_id: 'stage-1',
+      value: 50,
+      currency: 'USD',
+      external_source: 'whatsapp_catalog',
+      external_order_id: 'wamid.ORDER100',
+    })
+
+    const orderTriggerCall = h.runAutomationsForTrigger.mock.calls.find(
+      ([arg]) => arg.triggerType === 'order_received',
+    )
+    expect(orderTriggerCall).toBeTruthy()
+    expect(orderTriggerCall![0].context).toMatchObject({
+      order_total: '50',
+      order_currency: 'USD',
+      order_items_count: '2',
+    })
   })
 })

@@ -20,6 +20,10 @@ export interface AutomationContext {
   agent_id?: string
   /** Button / list-row id the customer tapped, for interactive_reply. */
   interactive_reply_id?: string
+  /** Order metadata populated on inbound WhatsApp cart order deliveries. */
+  order_total?: string
+  order_currency?: string
+  order_items_count?: string
 }
 
 export interface DispatchInput {
@@ -122,6 +126,9 @@ export function interpolate(s: string, context: AutomationContext): string {
     const [ns, prop] = String(key).split('.')
     if (ns === 'message' && prop === 'text') return String(context.message_text ?? '')
     if (ns === 'vars' && prop) return String(context.vars?.[prop] ?? '')
+    if (ns === 'order' && prop === 'total') return String(context.order_total ?? '')
+    if (ns === 'order' && prop === 'currency') return String(context.order_currency ?? '')
+    if (ns === 'order' && prop === 'items_count') return String(context.order_items_count ?? '')
     return ''
   })
 }

@@ -24,6 +24,27 @@ export const AI_PROVIDER_DEFAULT_MODEL: Record<AiProvider, string> = {
  */
 export const HANDOFF_SENTINEL = '[[HANDOFF]]'
 
+/**
+ * Sentinel the AI auto-reply model can append when a customer asks to browse
+ * products, pricing, or the store catalog. Stripped before sending text, and
+ * triggers an automatic WhatsApp interactive catalog card send when enabled.
+ */
+export const CATALOG_SENTINEL = '[[SEND_CATALOG]]'
+
+export function extractCatalogDirective(rawText: string): {
+  text: string
+  sendCatalog: boolean
+} {
+  if (!rawText.includes(CATALOG_SENTINEL)) {
+    return { text: rawText, sendCatalog: false }
+  }
+  const cleaned = rawText
+    .replaceAll(CATALOG_SENTINEL, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .trim()
+  return { text: cleaned, sendCatalog: true }
+}
+
 /** Cap on generated reply length — keeps WhatsApp replies short and
  *  bounds token spend on the caller's own key. */
 export const MAX_OUTPUT_TOKENS = 1024
@@ -70,7 +91,7 @@ export function buildSystemPrompt(args: {
 
   if (mode === 'auto_reply') {
     parts.push(
-      `You are replying automatically with no human in the loop. If you cannot confidently and safely help — the customer explicitly asks for a human, is upset or complaining, or the request needs information you do not have — reply with exactly ${HANDOFF_SENTINEL} and nothing else. A human agent will then take over. Prefer handing off over guessing.`,
+      `You are replying automatically with no human in the loop. If you cannot confidently and safely help — the customer explicitly asks for a human, is upset or complaining, or the request needs information you do not have — reply with exactly ${HANDOFF_SENTINEL} and nothing else. A human agent will then take over. Prefer handing off over guessing. If the customer asks to browse your catalog, products, or menu, you may append ${CATALOG_SENTINEL} at the end of your reply to attach your interactive WhatsApp store catalog.`,
     )
   }
 

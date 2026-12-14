@@ -1280,6 +1280,7 @@
         "send_message": "메시지 보내기",
         "send_buttons": "버튼 보내기",
         "send_list": "목록 보내기",
+        "send_catalog": "카탈로그 / 상품 보내기",
         "send_template": "템플릿 보내기",
         "add_tag": "태그 추가",
         "remove_tag": "태그 제거",
@@ -1323,6 +1324,10 @@
         "time_based": {
           "label": "시간 기반",
           "hint": "반복 일정에 따라"
+        },
+        "order_received": {
+          "label": "WhatsApp 주문 접수",
+          "hint": "고객이 카탈로그에서 장바구니 주문을 보낼 때"
         }
       },
       "trigger": "트리거",
@@ -2696,6 +2701,9 @@
   "Interactive": {
     "replyButtons": "답장 버튼",
     "list": "목록",
+    "catalog": "카탈로그",
+    "product": "상품",
+    "productList": "상품 목록",
     "body": "본문",
     "bodyPlaceholder": "고객이 옵션 위에서 읽는 내용",
     "header": "헤더 (선택)",

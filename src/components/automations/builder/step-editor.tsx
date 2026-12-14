@@ -134,6 +134,7 @@ export function StepEditor({
       )
     case "send_buttons":
     case "send_list":
+    case "send_catalog":
       // The whole step_config IS the interactive payload; the shared
       // builder edits it in place (and enforces Meta's limits + preview).
       // `wait_for_reply` rides on the step_config beside the payload. The

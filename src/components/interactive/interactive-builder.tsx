@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Loader2, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
@@ -11,11 +11,15 @@ import { cn } from "@/lib/utils";
 import { slugify } from "@/components/flows/shared";
 import { getT } from "@/lib/i18n/translate";
 import { INTERACTIVE_LIMITS } from "@/lib/whatsapp/meta-api";
+import type { MetaCatalogProduct } from "@/lib/whatsapp/catalog-api";
 import {
   validateInteractivePayload,
   type InteractiveButtonsPayload,
+  type InteractiveCatalogPayload,
   type InteractiveListPayload,
   type InteractiveMessagePayload,
+  type InteractiveProductListPayload,
+  type InteractiveProductPayload,
 } from "@/lib/whatsapp/interactive";
 import { InteractivePreview } from "./interactive-preview";
 
@@ -54,6 +58,36 @@ export function blankListPayload(): InteractiveListPayload {
   };
 }
 
+export function blankCatalogPayload(): InteractiveCatalogPayload {
+  return {
+    kind: "catalog",
+    body: "Browse our catalog and add items to your cart.",
+    footer: "",
+    thumbnail_product_retailer_id: "",
+  };
+}
+
+export function blankProductPayload(catalogId = ""): InteractiveProductPayload {
+  return {
+    kind: "product",
+    catalog_id: catalogId,
+    product_retailer_id: "",
+    body: "",
+    footer: "",
+  };
+}
+
+export function blankProductListPayload(catalogId = ""): InteractiveProductListPayload {
+  return {
+    kind: "product_list",
+    catalog_id: catalogId,
+    header: "Featured Products",
+    body: "Choose products below to view details or add to your cart.",
+    footer: "",
+    sections: [{ title: "Popular", product_retailer_ids: [""] }],
+  };
+}
+
 interface InteractiveBuilderProps {
   value: InteractiveMessagePayload;
   onChange: (payload: InteractiveMessagePayload) => void;
@@ -75,34 +109,94 @@ export function InteractiveBuilder({
 }: InteractiveBuilderProps) {
   const t = useTranslations("Interactive");
   const [advanced, setAdvanced] = useState(false);
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [defaultCatalogId, setDefaultCatalogId] = useState("");
+  const [catalogProducts, setCatalogProducts] = useState<MetaCatalogProduct[]>([]);
   const validation = validateInteractivePayload(value);
+
+  const isCommerceKind =
+    value.kind === "catalog" ||
+    value.kind === "product" ||
+    value.kind === "product_list";
+
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  });
+
+  useEffect(() => {
+    if (!isCommerceKind || catalogLoaded) return;
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/whatsapp/catalog");
+        const data = (await res.json().catch(() => null)) as {
+          active_catalog_id?: string | null;
+          products?: MetaCatalogProduct[];
+        } | null;
+        if (!active) return;
+        setCatalogLoaded(true);
+        setCatalogLoading(false);
+        if (res.ok && data) {
+          const cid = data.active_catalog_id ?? "";
+          setDefaultCatalogId(cid);
+          setCatalogProducts(Array.isArray(data.products) ? data.products : []);
+          if (
+            cid &&
+            (value.kind === "product" || value.kind === "product_list") &&
+            !value.catalog_id
+          ) {
+            onChangeRef.current({ ...value, catalog_id: cid });
+          }
+        }
+      } catch {
+        if (active) {
+          setCatalogLoaded(true);
+          setCatalogLoading(false);
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [isCommerceKind, catalogLoaded, value]);
 
   const setField = (patch: Partial<InteractiveMessagePayload>) =>
     onChange({ ...value, ...patch } as InteractiveMessagePayload);
 
-  const switchKind = (kind: "buttons" | "list") => {
+  const switchKind = (kind: "buttons" | "list" | "catalog" | "product" | "product_list") => {
     if (kind === value.kind) return;
-    const shared = { body: value.body, header: value.header, footer: value.footer };
-    onChange(
-      kind === "buttons"
-        ? { ...blankButtonsPayload(), ...shared }
-        : { ...blankListPayload(), ...shared },
-    );
+    if (!catalogLoaded && (kind === "catalog" || kind === "product" || kind === "product_list")) {
+      setCatalogLoading(true);
+    }
+    const shared = { body: value.body ?? "", header: value.header, footer: value.footer };
+    if (kind === "buttons") {
+      onChange({ ...blankButtonsPayload(), ...shared });
+    } else if (kind === "list") {
+      onChange({ ...blankListPayload(), ...shared });
+    } else if (kind === "catalog") {
+      onChange({ ...blankCatalogPayload(), body: shared.body || blankCatalogPayload().body, footer: shared.footer });
+    } else if (kind === "product") {
+      onChange({ ...blankProductPayload(defaultCatalogId), body: shared.body, footer: shared.footer });
+    } else {
+      onChange({
+        ...blankProductListPayload(defaultCatalogId),
+        header: shared.header || "Featured Products",
+        body: shared.body || blankProductListPayload().body,
+        footer: shared.footer,
+      });
+    }
   };
 
   return (
     // Editor and preview sit side by side only when the SPACE WE WERE
-    // GIVEN can hold both — a container query, not a viewport one. This
-    // builder is embedded in places far narrower than the screen (an
-    // automation step card, and a step nested in a condition branch is
-    // narrower still); keying the split to `md:` meant a desktop
-    // viewport forced a 280px preview column into a ~190px card and the
-    // whole editor overflowed (issue #474).
+    // GIVEN can hold both — a container query, not a viewport one.
     <div className="@container">
       <div className="flex flex-col gap-4 @2xl:flex-row">
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           {/* Kind toggle */}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-1.5">
             <KindButton
               active={value.kind === "buttons"}
               label={t("replyButtons")}
@@ -113,30 +207,61 @@ export function InteractiveBuilder({
               label={t("list")}
               onClick={() => switchKind("list")}
             />
+            <KindButton
+              active={value.kind === "catalog"}
+              label={t("catalog")}
+              onClick={() => switchKind("catalog")}
+            />
+            <KindButton
+              active={value.kind === "product"}
+              label={t("product")}
+              onClick={() => switchKind("product")}
+            />
+            <KindButton
+              active={value.kind === "product_list"}
+              label={t("productList")}
+              onClick={() => switchKind("product_list")}
+            />
           </div>
 
-          <Field label={t("body")} counter={`${value.body.length}/${INTERACTIVE_LIMITS.bodyMaxLength}`}>
-            <Textarea
-              value={value.body}
-              maxLength={INTERACTIVE_LIMITS.bodyMaxLength}
-              onChange={(e) => setField({ body: e.target.value })}
-              placeholder={t("bodyPlaceholder")}
-              className="min-h-20 bg-muted text-foreground"
-            />
-          </Field>
-
-          <div className="grid grid-cols-2 gap-2">
-            <Field
-              label={t("header")}
-              counter={`${(value.header ?? "").length}/${INTERACTIVE_LIMITS.headerTextMaxLength}`}
-            >
-              <Input
-                value={value.header ?? ""}
-                maxLength={INTERACTIVE_LIMITS.headerTextMaxLength}
-                onChange={(e) => setField({ header: e.target.value })}
-                className="bg-muted text-foreground"
+          {value.kind !== "product" && (
+            <Field label={t("body")} counter={`${(value.body ?? "").length}/${INTERACTIVE_LIMITS.bodyMaxLength}`}>
+              <Textarea
+                value={value.body ?? ""}
+                maxLength={INTERACTIVE_LIMITS.bodyMaxLength}
+                onChange={(e) => setField({ body: e.target.value })}
+                placeholder={t("bodyPlaceholder")}
+                className="min-h-20 bg-muted text-foreground"
               />
             </Field>
+          )}
+
+          {value.kind === "product" && (
+            <Field label={`${t("body")} (optional)`} counter={`${(value.body ?? "").length}/${INTERACTIVE_LIMITS.bodyMaxLength}`}>
+              <Textarea
+                value={value.body ?? ""}
+                maxLength={INTERACTIVE_LIMITS.bodyMaxLength}
+                onChange={(e) => setField({ body: e.target.value })}
+                placeholder="Optional message shown with the product card"
+                className="min-h-16 bg-muted text-foreground"
+              />
+            </Field>
+          )}
+
+          <div className="grid grid-cols-2 gap-2">
+            {(value.kind === "buttons" || value.kind === "list" || value.kind === "product_list") && (
+              <Field
+                label={value.kind === "product_list" ? "Header (required)" : t("header")}
+                counter={`${(value.header ?? "").length}/${INTERACTIVE_LIMITS.headerTextMaxLength}`}
+              >
+                <Input
+                  value={value.header ?? ""}
+                  maxLength={INTERACTIVE_LIMITS.headerTextMaxLength}
+                  onChange={(e) => setField({ header: e.target.value })}
+                  className="bg-muted text-foreground"
+                />
+              </Field>
+            )}
             <Field
               label={t("footer")}
               counter={`${(value.footer ?? "").length}/${INTERACTIVE_LIMITS.footerMaxLength}`}
@@ -150,21 +275,48 @@ export function InteractiveBuilder({
             </Field>
           </div>
 
-          {value.kind === "buttons" ? (
+          {value.kind === "buttons" && (
             <ButtonsEditor value={value} onChange={onChange} advanced={advanced} />
-          ) : (
+          )}
+          {value.kind === "list" && (
             <ListEditor value={value} onChange={onChange} advanced={advanced} />
           )}
-
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
-            <input
-              type="checkbox"
-              checked={advanced}
-              onChange={(e) => setAdvanced(e.target.checked)}
-              className="h-3.5 w-3.5 accent-primary"
+          {value.kind === "catalog" && (
+            <CatalogEditor
+              value={value}
+              onChange={onChange}
+              products={catalogProducts}
+              loading={catalogLoading}
             />
-            {t("showIds")}
-          </label>
+          )}
+          {value.kind === "product" && (
+            <ProductEditor
+              value={value}
+              onChange={onChange}
+              products={catalogProducts}
+              loading={catalogLoading}
+            />
+          )}
+          {value.kind === "product_list" && (
+            <ProductListEditor
+              value={value}
+              onChange={onChange}
+              products={catalogProducts}
+              loading={catalogLoading}
+            />
+          )}
+
+          {(value.kind === "buttons" || value.kind === "list") && (
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={advanced}
+                onChange={(e) => setAdvanced(e.target.checked)}
+                className="h-3.5 w-3.5 accent-primary"
+              />
+              {t("showIds")}
+            </label>
+          )}
 
           {!validation.ok && (
             <p className="text-xs text-red-400">{validation.error}</p>
@@ -436,6 +588,264 @@ function ListEditor({
             {t("addSection")}
           </Button>
         )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------
+// Commerce Catalog / Product editors
+// ------------------------------------------------------------
+
+function CatalogEditor({
+  value,
+  onChange,
+  products,
+  loading,
+}: {
+  value: InteractiveCatalogPayload;
+  onChange: (p: InteractiveMessagePayload) => void;
+  products: MetaCatalogProduct[];
+  loading: boolean;
+}) {
+  return (
+    <div className="space-y-2.5 rounded-md border border-border bg-muted/30 p-2.5">
+      <Field label="Thumbnail product SKU (optional)">
+        <Input
+          value={value.thumbnail_product_retailer_id ?? ""}
+          onChange={(e) =>
+            onChange({ ...value, thumbnail_product_retailer_id: e.target.value })
+          }
+          placeholder="e.g. SKU-1001"
+          className="bg-muted font-mono text-xs text-foreground"
+        />
+      </Field>
+      <ProductQuickPick
+        products={products}
+        loading={loading}
+        selectedSku={value.thumbnail_product_retailer_id}
+        onPick={(p) =>
+          onChange({ ...value, thumbnail_product_retailer_id: p.retailer_id })
+        }
+      />
+    </div>
+  );
+}
+
+function ProductEditor({
+  value,
+  onChange,
+  products,
+  loading,
+}: {
+  value: InteractiveProductPayload;
+  onChange: (p: InteractiveMessagePayload) => void;
+  products: MetaCatalogProduct[];
+  loading: boolean;
+}) {
+  return (
+    <div className="space-y-2.5 rounded-md border border-border bg-muted/30 p-2.5">
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Catalog ID">
+          <Input
+            value={value.catalog_id}
+            onChange={(e) => onChange({ ...value, catalog_id: e.target.value })}
+            placeholder="Meta Catalog ID"
+            className="bg-muted font-mono text-xs text-foreground"
+          />
+        </Field>
+        <Field label="Product SKU">
+          <Input
+            value={value.product_retailer_id}
+            onChange={(e) =>
+              onChange({ ...value, product_retailer_id: e.target.value, product_name: undefined })
+            }
+            placeholder="SKU-1001"
+            className="bg-muted font-mono text-xs text-foreground"
+          />
+        </Field>
+      </div>
+      <ProductQuickPick
+        products={products}
+        loading={loading}
+        selectedSku={value.product_retailer_id}
+        onPick={(p) =>
+          onChange({
+            ...value,
+            product_retailer_id: p.retailer_id,
+            product_name: p.name,
+          })
+        }
+      />
+    </div>
+  );
+}
+
+function ProductListEditor({
+  value,
+  onChange,
+  products,
+  loading,
+}: {
+  value: InteractiveProductListPayload;
+  onChange: (p: InteractiveMessagePayload) => void;
+  products: MetaCatalogProduct[];
+  loading: boolean;
+}) {
+  const sections = value.sections;
+  const updateSection = (idx: number, patch: Partial<InteractiveProductListPayload["sections"][number]>) =>
+    onChange({
+      ...value,
+      sections: sections.map((s, i) => (i === idx ? { ...s, ...patch } : s)),
+    });
+
+  return (
+    <div className="space-y-2.5 rounded-md border border-border bg-muted/30 p-2.5">
+      <Field label="Catalog ID">
+        <Input
+          value={value.catalog_id}
+          onChange={(e) => onChange({ ...value, catalog_id: e.target.value })}
+          placeholder="Meta Catalog ID"
+          className="bg-muted font-mono text-xs text-foreground"
+        />
+      </Field>
+      {sections.map((section, idx) => (
+        <div key={idx} className="space-y-2 rounded border border-border bg-card p-2">
+          <div className="flex items-center gap-2">
+            <Input
+              value={section.title}
+              maxLength={24}
+              onChange={(e) => updateSection(idx, { title: e.target.value })}
+              placeholder="Section title"
+              className="flex-1 bg-muted text-xs"
+            />
+            {sections.length > 1 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  onChange({
+                    ...value,
+                    sections: sections.filter((_, i) => i !== idx),
+                  })
+                }
+                className="text-red-400 hover:bg-red-500/10"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+            )}
+          </div>
+          <Input
+            value={section.product_retailer_ids.join(", ")}
+            onChange={(e) =>
+              updateSection(idx, {
+                product_retailer_ids: e.target.value
+                  .split(",")
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+              })
+            }
+            placeholder="Product SKUs comma-separated (SKU-1, SKU-2)"
+            className="bg-muted font-mono text-xs"
+          />
+          {products.length > 0 && (
+            <div className="flex flex-wrap gap-1 pt-0.5">
+              {products.slice(0, 8).map((p) => {
+                const included = section.product_retailer_ids.includes(p.retailer_id);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      const clean = section.product_retailer_ids.filter(Boolean);
+                      const next = included
+                        ? clean.filter((sku) => sku !== p.retailer_id)
+                        : [...clean, p.retailer_id];
+                      updateSection(idx, { product_retailer_ids: next.length ? next : [""] });
+                    }}
+                    className={cn(
+                      "rounded-full border px-2 py-0.5 text-[11px] transition-colors",
+                      included
+                        ? "border-primary bg-primary/10 text-foreground"
+                        : "border-border bg-muted text-muted-foreground hover:text-foreground",
+                    )}
+                    title={p.retailer_id}
+                  >
+                    {p.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ))}
+      {sections.length < 10 && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() =>
+            onChange({
+              ...value,
+              sections: [...sections, { title: "More", product_retailer_ids: [""] }],
+            })
+          }
+        >
+          <Plus className="mr-1 h-3.5 w-3.5" /> Add section
+        </Button>
+      )}
+      {loading && (
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading Meta catalog products…
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProductQuickPick({
+  products,
+  loading,
+  selectedSku,
+  onPick,
+}: {
+  products: MetaCatalogProduct[];
+  loading: boolean;
+  selectedSku?: string;
+  onPick: (product: MetaCatalogProduct) => void;
+}) {
+  if (loading) {
+    return (
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading products from Meta feed…
+      </div>
+    );
+  }
+  if (products.length === 0) return null;
+  return (
+    <div className="space-y-1">
+      <p className="text-[11px] text-muted-foreground">Quick pick from Commerce Manager:</p>
+      <div className="flex flex-wrap gap-1.5">
+        {products.slice(0, 8).map((p) => {
+          const active = selectedSku === p.retailer_id;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => onPick(p)}
+              title={p.retailer_id}
+              className={cn(
+                "rounded-full border px-2.5 py-0.5 text-xs transition-colors",
+                active
+                  ? "border-primary bg-primary/10 font-medium text-foreground"
+                  : "border-border bg-card text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {p.name}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

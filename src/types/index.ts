@@ -483,12 +483,15 @@ export type AutomationTriggerType =
   | 'time_based'
   /** Customer tapped a reply button / list row whose id matches; lets
    *  multi-step menus be chained across automations. */
-  | 'interactive_reply';
+  | 'interactive_reply'
+  /** Customer submitted a WhatsApp cart order from Commerce Manager catalog. */
+  | 'order_received';
 
 export type AutomationStepType =
   | 'send_message'
   | 'send_buttons'
   | 'send_list'
+  | 'send_catalog'
   | 'send_template'
   | 'add_tag'
   | 'remove_tag'
@@ -558,6 +561,7 @@ export interface InteractiveStepOptions {
 }
 export type SendButtonsStepConfig = InteractiveMessagePayload & InteractiveStepOptions;
 export type SendListStepConfig = InteractiveMessagePayload & InteractiveStepOptions;
+export type SendCatalogStepConfig = InteractiveMessagePayload & InteractiveStepOptions;
 
 export interface SendTemplateStepConfig {
   template_name: string;
@@ -624,6 +628,7 @@ export type AutomationStepConfig =
   | SendMessageStepConfig
   | SendButtonsStepConfig
   | SendListStepConfig
+  | SendCatalogStepConfig
   | SendTemplateStepConfig
   | TagStepConfig
   | AssignConversationStepConfig

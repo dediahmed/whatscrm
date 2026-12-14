@@ -2,23 +2,9 @@
 // Interactive message payload — shared shape + validation.
 //
 // The persisted, round-trippable representation of a WhatsApp
-// interactive message (reply buttons or a list). This is the single
-// source of truth used by:
-//   - the inbox composer + automation "send interactive" builders,
-//   - the send-message core + automation engine (send + persist),
-//   - the message bubble + preview (render),
-//   - quick replies (store an interactive snippet).
-//
-// The field names (`id`/`title`/`description` on buttons/rows) match
-// `meta-api.ts`'s `InteractiveButton` / `InteractiveListRow` /
-// `InteractiveListSection` on purpose, so a payload maps straight onto
-// the Meta send args with no translation.
-//
-// `validateInteractivePayload` mirrors the throws already inside the
-// meta-api senders, but returns a result object so callers (API routes,
-// activation checks) can surface a clean error to the user *before* the
-// network call rather than turning a bad payload into a 400 from Meta
-// mid-conversation.
+// interactive message (reply buttons, lists, catalog, products, or
+// inbound order carts). Single source of truth used by builders,
+// send-message core, engines, webhooks, and inbox bubbles.
 // ============================================================
 
 import { INTERACTIVE_LIMITS } from './meta-api'
@@ -68,9 +54,68 @@ export interface InteractiveListPayload {
   sections: InteractiveListSection[]
 }
 
+export interface InteractiveCatalogPayload {
+  kind: 'catalog'
+  body: string
+  header?: string
+  footer?: string
+  /** Optional featured product SKU rendered on the catalog card thumbnail. */
+  thumbnail_product_retailer_id?: string
+}
+
+export interface InteractiveProductPayload {
+  kind: 'product'
+  catalog_id: string
+  product_retailer_id: string
+  body?: string
+  header?: string
+  footer?: string
+  /** Cached display name shown in the UI preview & inbox bubble. */
+  product_name?: string
+}
+
+export interface InteractiveProductListSection {
+  title: string
+  product_retailer_ids: string[]
+}
+
+export interface InteractiveProductListPayload {
+  kind: 'product_list'
+  catalog_id: string
+  header: string
+  body: string
+  footer?: string
+  /** 1–10 sections, up to 30 products total across all sections per Meta. */
+  sections: InteractiveProductListSection[]
+}
+
+export interface InteractiveOrderItem {
+  product_retailer_id: string
+  quantity: number
+  item_price: number
+  currency: string
+  name?: string
+}
+
+export interface InteractiveOrderPayload {
+  kind: 'order'
+  catalog_id?: string
+  text?: string
+  body?: string
+  header?: string
+  footer?: string
+  items: InteractiveOrderItem[]
+  total_amount: number
+  currency: string
+}
+
 export type InteractiveMessagePayload =
   | InteractiveButtonsPayload
   | InteractiveListPayload
+  | InteractiveCatalogPayload
+  | InteractiveProductPayload
+  | InteractiveProductListPayload
+  | InteractiveOrderPayload
 
 export type InteractiveValidation =
   | { ok: true }
@@ -100,14 +145,14 @@ function validateHeaderFooter(
   return ok()
 }
 
+const MAX_PRODUCT_LIST_TOTAL_ITEMS = 30
+const MAX_PRODUCT_SECTION_TITLE_LENGTH = 24
+
 /**
  * Validate an interactive payload against Meta's hard limits + our
  * structural rules (non-empty ids/titles, unique ids). Returns a result
  * object rather than throwing so API routes can map it to a 400 with a
  * user-facing message.
- *
- * `unknown` in, narrowed here, so it's safe to call straight on a parsed
- * request body.
  */
 export function validateInteractivePayload(
   payload: unknown,
@@ -117,6 +162,32 @@ export function validateInteractivePayload(
   }
   const p = payload as Partial<InteractiveMessagePayload>
 
+  if (p.kind === 'order') {
+    return fail('Order payloads are inbound-only.')
+  }
+
+  const hf = validateHeaderFooter(p.header, p.footer)
+  if (!hf.ok) return hf
+
+  if (p.kind === 'product') {
+    const prod = p as Partial<InteractiveProductPayload>
+    if (typeof prod.catalog_id !== 'string' || prod.catalog_id.trim() === '') {
+      return fail('Catalog ID is required for a product message.')
+    }
+    if (
+      typeof prod.product_retailer_id !== 'string' ||
+      prod.product_retailer_id.trim() === ''
+    ) {
+      return fail('Product SKU / retailer ID is required.')
+    }
+    if (prod.body && prod.body.length > INTERACTIVE_LIMITS.bodyMaxLength) {
+      return fail(
+        `Body text exceeds the ${INTERACTIVE_LIMITS.bodyMaxLength}-character limit.`,
+      )
+    }
+    return ok()
+  }
+
   if (typeof p.body !== 'string' || p.body.trim() === '') {
     return fail('Interactive message body text is required.')
   }
@@ -125,8 +196,6 @@ export function validateInteractivePayload(
       `Body text exceeds the ${INTERACTIVE_LIMITS.bodyMaxLength}-character limit.`,
     )
   }
-  const hf = validateHeaderFooter(p.header, p.footer)
-  if (!hf.ok) return hf
 
   if (p.kind === 'buttons') {
     const buttons = (p as InteractiveButtonsPayload).buttons
@@ -223,7 +292,64 @@ export function validateInteractivePayload(
     return ok()
   }
 
-  return fail('Interactive message must be reply buttons or a list.')
+  if (p.kind === 'catalog') {
+    const cat = p as InteractiveCatalogPayload
+    if (
+      cat.thumbnail_product_retailer_id !== undefined &&
+      (typeof cat.thumbnail_product_retailer_id !== 'string' ||
+        cat.thumbnail_product_retailer_id.trim().length > 100)
+    ) {
+      return fail('Thumbnail product SKU exceeds 100 characters.')
+    }
+    return ok()
+  }
+
+  if (p.kind === 'product_list') {
+    const plist = p as InteractiveProductListPayload
+    if (typeof plist.catalog_id !== 'string' || plist.catalog_id.trim() === '') {
+      return fail('Catalog ID is required for a product list message.')
+    }
+    if (typeof plist.header !== 'string' || plist.header.trim() === '') {
+      return fail('Product list messages require a header.')
+    }
+    if (!Array.isArray(plist.sections) || plist.sections.length < 1) {
+      return fail('Add at least one product section.')
+    }
+    if (plist.sections.length > INTERACTIVE_LIMITS.maxListSections) {
+      return fail(
+        `A product list allows at most ${INTERACTIVE_LIMITS.maxListSections} sections.`,
+      )
+    }
+    let total = 0
+    for (const section of plist.sections) {
+      if (!section || typeof section.title !== 'string' || section.title.trim() === '') {
+        return fail('Every product section needs a title.')
+      }
+      if (section.title.length > MAX_PRODUCT_SECTION_TITLE_LENGTH) {
+        return fail(
+          `Product section title "${section.title}" exceeds the ${MAX_PRODUCT_SECTION_TITLE_LENGTH}-character limit.`,
+        )
+      }
+      if (!Array.isArray(section.product_retailer_ids) || section.product_retailer_ids.length < 1) {
+        return fail(`Section "${section.title}" needs at least one product SKU.`)
+      }
+      for (const sku of section.product_retailer_ids) {
+        if (typeof sku !== 'string' || sku.trim() === '') {
+          return fail(`Section "${section.title}" contains an empty product SKU.`)
+        }
+        total++
+      }
+    }
+    if (total < 1) return fail('Add at least one product.')
+    if (total > MAX_PRODUCT_LIST_TOTAL_ITEMS) {
+      return fail(
+        `A product list allows at most ${MAX_PRODUCT_LIST_TOTAL_ITEMS} products in total.`,
+      )
+    }
+    return ok()
+  }
+
+  return fail('Interactive message must be buttons, list, catalog, product, or product list.')
 }
 
 /**
@@ -235,5 +361,18 @@ export function interactivePayloadPreviewText(
 ): string {
   const body = payload.body?.trim()
   if (body) return body
-  return payload.kind === 'buttons' ? '[buttons]' : '[list]'
+  switch (payload.kind) {
+    case 'buttons':
+      return '[buttons]'
+    case 'list':
+      return '[list]'
+    case 'catalog':
+      return '[catalog]'
+    case 'product':
+      return payload.product_name?.trim() || `[product: ${payload.product_retailer_id}]`
+    case 'product_list':
+      return payload.header?.trim() || '[product list]'
+    case 'order':
+      return `Order (${payload.items.length} items · ${payload.total_amount} ${payload.currency})`
+  }
 }

@@ -1280,6 +1280,7 @@
         "send_message": "Send Message",
         "send_buttons": "Send Buttons",
         "send_list": "Send List",
+        "send_catalog": "Send Catalog / Product",
         "send_template": "Send Template",
         "add_tag": "Add Tag",
         "remove_tag": "Remove Tag",
@@ -1323,6 +1324,10 @@
         "time_based": {
           "label": "Time-Based",
           "hint": "On a recurring schedule"
+        },
+        "order_received": {
+          "label": "WhatsApp Order Received",
+          "hint": "When a customer submits a cart order from your catalog"
         }
       },
       "trigger": "Trigger",
@@ -2696,6 +2701,9 @@
   "Interactive": {
     "replyButtons": "Reply buttons",
     "list": "List",
+    "catalog": "Catalog",
+    "product": "Product",
+    "productList": "Product list",
     "body": "Body",
     "bodyPlaceholder": "What the customer reads above the options",
     "header": "Header (optional)",

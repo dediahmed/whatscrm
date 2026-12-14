@@ -4,7 +4,9 @@ import type {
   AutomationStep,
   ConditionStepConfig,
   CreateDealStepConfig,
+  InteractiveMessagePayload,
   SendButtonsStepConfig,
+  SendCatalogStepConfig,
   SendListStepConfig,
   SendMessageStepConfig,
   SendTemplateStepConfig,
@@ -110,8 +112,21 @@ export async function runStep(
     }
 
     case 'send_buttons':
-    case 'send_list': {
-      const payload = step.step_config as SendButtonsStepConfig | SendListStepConfig
+    case 'send_list':
+    case 'send_catalog': {
+      const raw = step.step_config as SendButtonsStepConfig | SendListStepConfig | SendCatalogStepConfig
+      const payload = {
+        ...raw,
+        ...(typeof raw.body === 'string'
+          ? { body: interpolate(raw.body, args.context) }
+          : {}),
+        ...(typeof raw.header === 'string' && raw.header.trim()
+          ? { header: interpolate(raw.header, args.context) }
+          : {}),
+        ...(typeof raw.footer === 'string' && raw.footer.trim()
+          ? { footer: interpolate(raw.footer, args.context) }
+          : {}),
+      } as InteractiveMessagePayload
       if (!args.contactId) throw new Error(tErr('needsContact', { step: step.step_type }))
       // Validate against Meta's limits before the network call so a bad
       // payload surfaces as a clear failed-step detail rather than a raw

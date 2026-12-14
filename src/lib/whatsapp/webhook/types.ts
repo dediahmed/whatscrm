@@ -56,6 +56,20 @@ export interface WhatsAppMessage {
    * payload and mirrors the label into it).
    */
   button?: { text?: string; payload?: string }
+  /**
+   * Set when the customer checks out a WhatsApp shopping cart from the
+   * business's Commerce Manager catalog (`type: 'order'`).
+   */
+  order?: {
+    catalog_id?: string
+    text?: string
+    product_items?: Array<{
+      product_retailer_id?: string
+      quantity?: number
+      item_price?: number
+      currency?: string
+    }>
+  }
   /** Present when the customer swipe-replies to one of our messages. */
   context?: { id: string }
   /**

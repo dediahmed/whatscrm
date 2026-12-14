@@ -1,6 +1,9 @@
 import {
   sendInteractiveButtons,
+  sendInteractiveCatalog,
   sendInteractiveList,
+  sendInteractiveProduct,
+  sendInteractiveProductList,
   sendMediaMessage,
   sendTemplateMessage,
   sendTextMessage,
@@ -8,7 +11,10 @@ import {
   type InteractiveListSection,
   type MediaKind,
 } from '@/lib/whatsapp/meta-api'
-import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive'
+import {
+  interactivePayloadPreviewText,
+  type InteractiveMessagePayload,
+} from '@/lib/whatsapp/interactive'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import {
   phoneVariants,
@@ -403,7 +409,48 @@ export async function engineSendInteractiveList(
   })
 }
 
-/** Send an interactive (reply-buttons or list) message from the automation engine. */
+/** Send a full WhatsApp catalog card (`interactive.type = "catalog_message"`). */
+export async function engineSendCatalog(
+  args: BaseEngineTargetArgs & {
+    bodyText: string
+    footerText?: string
+    thumbnailProductRetailerId?: string
+    aiGenerated?: boolean
+  },
+): Promise<{ whatsapp_message_id: string }> {
+  const interactivePayload: InteractiveMessagePayload = {
+    kind: 'catalog',
+    body: args.bodyText,
+    ...(args.footerText ? { footer: args.footerText } : {}),
+    ...(args.thumbnailProductRetailerId
+      ? { thumbnail_product_retailer_id: args.thumbnailProductRetailerId }
+      : {}),
+  }
+  const preview = interactivePayloadPreviewText(interactivePayload)
+  return dispatchEngineSend({
+    target: args,
+    sendMeta: ({ phoneNumberId, accessToken, to }) =>
+      sendInteractiveCatalog({
+        phoneNumberId,
+        accessToken,
+        to,
+        bodyText: args.bodyText,
+        footerText: args.footerText,
+        thumbnailProductRetailerId: args.thumbnailProductRetailerId,
+      }),
+    buildMessage: () => ({
+      row: {
+        content_type: 'interactive',
+        content_text: preview,
+        interactive_payload: interactivePayload,
+        ...(args.aiGenerated ? { ai_generated: true } : {}),
+      },
+      lastMessageText: preview,
+    }),
+  })
+}
+
+/** Send an interactive (buttons, list, catalog, product, or product_list) message from the automation engine. */
 export async function engineSendInteractive(
   args: SendInteractiveArgs,
 ): Promise<{ whatsapp_message_id: string }> {
@@ -418,12 +465,72 @@ export async function engineSendInteractive(
       buttons: payload.buttons,
     })
   }
-  return engineSendInteractiveList({
-    ...common,
-    bodyText: payload.body,
-    buttonLabel: payload.button_label,
-    headerText: payload.header,
-    footerText: payload.footer,
-    sections: payload.sections,
-  })
+  if (payload.kind === 'list') {
+    return engineSendInteractiveList({
+      ...common,
+      bodyText: payload.body,
+      buttonLabel: payload.button_label,
+      headerText: payload.header,
+      footerText: payload.footer,
+      sections: payload.sections,
+    })
+  }
+  if (payload.kind === 'catalog') {
+    return engineSendCatalog({
+      ...common,
+      bodyText: payload.body,
+      footerText: payload.footer,
+      thumbnailProductRetailerId: payload.thumbnail_product_retailer_id,
+    })
+  }
+  if (payload.kind === 'product') {
+    const preview = interactivePayloadPreviewText(payload)
+    return dispatchEngineSend({
+      target: common,
+      sendMeta: ({ phoneNumberId, accessToken, to }) =>
+        sendInteractiveProduct({
+          phoneNumberId,
+          accessToken,
+          to,
+          catalogId: payload.catalog_id,
+          productRetailerId: payload.product_retailer_id,
+          bodyText: payload.body,
+          footerText: payload.footer,
+        }),
+      buildMessage: () => ({
+        row: {
+          content_type: 'interactive',
+          content_text: preview,
+          interactive_payload: payload,
+        },
+        lastMessageText: preview,
+      }),
+    })
+  }
+  if (payload.kind === 'product_list') {
+    const preview = interactivePayloadPreviewText(payload)
+    return dispatchEngineSend({
+      target: common,
+      sendMeta: ({ phoneNumberId, accessToken, to }) =>
+        sendInteractiveProductList({
+          phoneNumberId,
+          accessToken,
+          to,
+          catalogId: payload.catalog_id,
+          headerText: payload.header,
+          bodyText: payload.body,
+          footerText: payload.footer,
+          sections: payload.sections,
+        }),
+      buildMessage: () => ({
+        row: {
+          content_type: 'interactive',
+          content_text: preview,
+          interactive_payload: payload,
+        },
+        lastMessageText: preview,
+      }),
+    })
+  }
+  throw new Error(`Unsupported interactive payload kind "${payload.kind}"`)
 }

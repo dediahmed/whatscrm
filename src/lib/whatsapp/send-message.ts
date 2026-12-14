@@ -28,7 +28,10 @@ import {
   sendTemplateMessage,
   sendMediaMessage,
   sendInteractiveButtons,
+  sendInteractiveCatalog,
   sendInteractiveList,
+  sendInteractiveProduct,
+  sendInteractiveProductList,
   type MediaKind,
 } from '@/lib/whatsapp/meta-api';
 import {
@@ -396,18 +399,64 @@ export async function sendMessageToConversation(
         });
         return result.messageId;
       }
-      const result = await sendInteractiveList({
-        phoneNumberId: config.phone_number_id,
-        accessToken,
-        to: phone,
-        bodyText: p.body,
-        buttonLabel: p.button_label,
-        headerText: p.header || undefined,
-        footerText: p.footer || undefined,
-        sections: p.sections,
-        contextMessageId,
-      });
-      return result.messageId;
+      if (p.kind === 'list') {
+        const result = await sendInteractiveList({
+          phoneNumberId: config.phone_number_id,
+          accessToken,
+          to: phone,
+          bodyText: p.body,
+          buttonLabel: p.button_label,
+          headerText: p.header || undefined,
+          footerText: p.footer || undefined,
+          sections: p.sections,
+          contextMessageId,
+        });
+        return result.messageId;
+      }
+      if (p.kind === 'catalog') {
+        const result = await sendInteractiveCatalog({
+          phoneNumberId: config.phone_number_id,
+          accessToken,
+          to: phone,
+          bodyText: p.body,
+          footerText: p.footer || undefined,
+          thumbnailProductRetailerId: p.thumbnail_product_retailer_id || undefined,
+          contextMessageId,
+        });
+        return result.messageId;
+      }
+      if (p.kind === 'product') {
+        const result = await sendInteractiveProduct({
+          phoneNumberId: config.phone_number_id,
+          accessToken,
+          to: phone,
+          catalogId: p.catalog_id,
+          productRetailerId: p.product_retailer_id,
+          bodyText: p.body || undefined,
+          footerText: p.footer || undefined,
+          contextMessageId,
+        });
+        return result.messageId;
+      }
+      if (p.kind === 'product_list') {
+        const result = await sendInteractiveProductList({
+          phoneNumberId: config.phone_number_id,
+          accessToken,
+          to: phone,
+          catalogId: p.catalog_id,
+          headerText: p.header,
+          bodyText: p.body,
+          footerText: p.footer || undefined,
+          sections: p.sections,
+          contextMessageId,
+        });
+        return result.messageId;
+      }
+      throw new SendMessageError(
+        'bad_request',
+        `Unsupported interactive payload kind "${p.kind}"`,
+        400,
+      );
     }
     const result = await sendTextMessage({
       phoneNumberId: config.phone_number_id,
@@ -480,7 +529,7 @@ export async function sendMessageToConversation(
   // Inbox rendering an empty bubble — issue #483.
   const persistedText =
     messageType === 'interactive'
-      ? interactivePayload!.body
+      ? interactivePayloadPreviewText(interactivePayload!)
       : messageType === 'template'
         ? templateContentText(
             templateRow,

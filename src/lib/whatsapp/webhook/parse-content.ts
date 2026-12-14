@@ -1,27 +1,18 @@
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { getMediaUrl } from '@/lib/whatsapp/meta-api'
 import { mirrorInboundMedia } from '@/lib/whatsapp/mirror-inbound-media'
+import type {
+  InteractiveMessagePayload,
+  InteractiveOrderItem,
+} from '@/lib/whatsapp/interactive'
 import type { WhatsAppMessage } from './types'
 
 export interface ParsedMessageContent {
   contentText: string | null
   mediaUrl: string | null
   mediaType: string | null
-  /**
-   * For interactive button / list replies: the stable id of the tapped
-   * option (whatever we put on the button when sending). Used by the
-   * Flows engine to advance the per-contact run; persisted to
-   * `messages.interactive_reply_id` so the inbox bubble can render the
-   * tap with the right affordance. Null for everything else.
-   */
   interactiveReplyId: string | null
-  /**
-   * Meta's account of a message it could not hand over, from the
-   * `errors[0]` on a `type: 'unsupported'` delivery. All three are null
-   * for every type we understand. Persisted to `messages.error_code` /
-   * `error_title` / `error_details` — the columns migration 042 added for
-   * failed outbound statuses, which hold the same shape of data.
-   */
+  interactivePayload: InteractiveMessagePayload | null
   errorCode: number | null
   errorTitle: string | null
   errorDetails: string | null
@@ -41,6 +32,7 @@ export function resolveContentType(messageType: string): string {
   if (ALLOWED_CONTENT_TYPES.has(messageType)) return messageType
   if (messageType === 'sticker') return 'image'         // stickers are images
   if (messageType === 'button') return 'interactive'    // template quick-reply tap (issue #478)
+  if (messageType === 'order') return 'interactive'     // WhatsApp cart order submission
   return 'text'                                         // reaction, unknown -> text fallback
 }
 
@@ -107,6 +99,7 @@ export async function parseMessageContent(
     mediaUrl: null,
     mediaType: null,
     interactiveReplyId: null,
+    interactivePayload: null,
     // Only the `unsupported` fallback below fills these in; every other
     // type leaves them null, exactly as before.
     errorCode: null,
@@ -232,6 +225,48 @@ export async function parseMessageContent(
         ...empty,
         contentText: label || payload,
         interactiveReplyId: payload || label,
+      }
+    }
+
+    case 'order': {
+      const rawItems = Array.isArray(message.order?.product_items)
+        ? message.order.product_items
+        : []
+      const items: InteractiveOrderItem[] = rawItems
+        .filter((it) => typeof it?.product_retailer_id === 'string' && it.product_retailer_id.trim() !== '')
+        .map((it) => ({
+          product_retailer_id: it.product_retailer_id!.trim(),
+          quantity: typeof it.quantity === 'number' && it.quantity > 0 ? it.quantity : 1,
+          item_price: typeof it.item_price === 'number' && Number.isFinite(it.item_price) ? it.item_price : 0,
+          currency: typeof it.currency === 'string' && it.currency.trim() ? it.currency.trim() : 'USD',
+        }))
+
+      const totalQty = items.reduce((sum, it) => sum + it.quantity, 0)
+      const totalAmount = Number(
+        items.reduce((sum, it) => sum + it.item_price * it.quantity, 0).toFixed(2),
+      )
+      const currency = items[0]?.currency ?? 'USD'
+      const itemSummary = items
+        .slice(0, 3)
+        .map((it) => `${it.product_retailer_id} ×${it.quantity}`)
+        .join(', ')
+      const note = message.order?.text?.trim()
+      const summary = items.length > 0
+        ? `Order (${totalQty} ${totalQty === 1 ? 'item' : 'items'} · ${totalAmount.toFixed(2)} ${currency}): ${itemSummary}${items.length > 3 ? ` +${items.length - 3} more` : ''}${note ? ` — "${note}"` : ''}`
+        : `WhatsApp Order${note ? `: ${note}` : ''}`
+
+      return {
+        ...empty,
+        contentText: summary,
+        interactivePayload: {
+          kind: 'order',
+          catalog_id: message.order?.catalog_id,
+          text: note || undefined,
+          body: summary,
+          items,
+          total_amount: totalAmount,
+          currency,
+        },
       }
     }
 

@@ -22,7 +22,7 @@ export type { InteractiveButton, InteractiveListRow, InteractiveListSection }
 const ti = getT('Validation.interactive')
 
 const META_API_VERSION = 'v21.0'
-const META_API_BASE = `https://graph.facebook.com/${META_API_VERSION}`
+export const META_API_BASE = `https://graph.facebook.com/${META_API_VERSION}`
 
 export interface MetaSendResult {
   messageId: string
@@ -153,7 +153,7 @@ async function metaFetch(
   return response
 }
 
-async function metaFetchJson<T = unknown>(
+export async function metaFetchJson<T = unknown>(
   url: string,
   accessToken: string,
   options: MetaFetchOptions = {},
@@ -1083,6 +1083,172 @@ export async function sendInteractiveList(
     },
   }
   if (headerText) interactive.header = { type: 'text', text: headerText }
+  if (footerText) interactive.footer = { text: footerText }
+
+  const body: Record<string, unknown> = {
+    messaging_product: 'whatsapp',
+    ...recipientFields(to),
+    type: 'interactive',
+    interactive,
+  }
+  if (contextMessageId) body.context = { message_id: contextMessageId }
+
+  return metaPostMessage(phoneNumberId, accessToken, body)
+}
+
+export interface SendInteractiveCatalogArgs {
+  phoneNumberId: string
+  accessToken: string
+  to: string
+  bodyText: string
+  footerText?: string
+  thumbnailProductRetailerId?: string
+  contextMessageId?: string
+}
+
+/**
+ * Send a full WhatsApp Commerce Manager catalog card (`interactive.type = "catalog_message"`).
+ */
+export async function sendInteractiveCatalog(
+  args: SendInteractiveCatalogArgs,
+): Promise<MetaSendResult> {
+  const {
+    phoneNumberId,
+    accessToken,
+    to,
+    bodyText,
+    footerText,
+    thumbnailProductRetailerId,
+    contextMessageId,
+  } = args
+  validateInteractiveBody(bodyText)
+  validateInteractiveHeaderFooter(undefined, footerText)
+
+  const action: Record<string, unknown> = { name: 'catalog_message' }
+  const thumb = thumbnailProductRetailerId?.trim()
+  if (thumb) {
+    action.parameters = { thumbnail_product_retailer_id: thumb }
+  }
+
+  const interactive: Record<string, unknown> = {
+    type: 'catalog_message',
+    body: { text: bodyText },
+    action,
+  }
+  if (footerText) interactive.footer = { text: footerText }
+
+  const body: Record<string, unknown> = {
+    messaging_product: 'whatsapp',
+    ...recipientFields(to),
+    type: 'interactive',
+    interactive,
+  }
+  if (contextMessageId) body.context = { message_id: contextMessageId }
+
+  return metaPostMessage(phoneNumberId, accessToken, body)
+}
+
+export interface SendInteractiveProductArgs {
+  phoneNumberId: string
+  accessToken: string
+  to: string
+  catalogId: string
+  productRetailerId: string
+  bodyText?: string
+  footerText?: string
+  contextMessageId?: string
+}
+
+/**
+ * Send a single-product message from a Commerce Manager catalog (`interactive.type = "product"`).
+ */
+export async function sendInteractiveProduct(
+  args: SendInteractiveProductArgs,
+): Promise<MetaSendResult> {
+  const {
+    phoneNumberId,
+    accessToken,
+    to,
+    catalogId,
+    productRetailerId,
+    bodyText,
+    footerText,
+    contextMessageId,
+  } = args
+  if (!catalogId.trim()) throw new Error('Catalog ID is required.')
+  if (!productRetailerId.trim()) throw new Error('Product SKU is required.')
+  if (bodyText) validateInteractiveBody(bodyText)
+  validateInteractiveHeaderFooter(undefined, footerText)
+
+  const interactive: Record<string, unknown> = {
+    type: 'product',
+    action: {
+      catalog_id: catalogId.trim(),
+      product_retailer_id: productRetailerId.trim(),
+    },
+  }
+  if (bodyText) interactive.body = { text: bodyText }
+  if (footerText) interactive.footer = { text: footerText }
+
+  const body: Record<string, unknown> = {
+    messaging_product: 'whatsapp',
+    ...recipientFields(to),
+    type: 'interactive',
+    interactive,
+  }
+  if (contextMessageId) body.context = { message_id: contextMessageId }
+
+  return metaPostMessage(phoneNumberId, accessToken, body)
+}
+
+export interface SendInteractiveProductListArgs {
+  phoneNumberId: string
+  accessToken: string
+  to: string
+  catalogId: string
+  headerText: string
+  bodyText: string
+  footerText?: string
+  sections: { title: string; product_retailer_ids: string[] }[]
+  contextMessageId?: string
+}
+
+/**
+ * Send a multi-product interactive message (`interactive.type = "product_list"`).
+ */
+export async function sendInteractiveProductList(
+  args: SendInteractiveProductListArgs,
+): Promise<MetaSendResult> {
+  const {
+    phoneNumberId,
+    accessToken,
+    to,
+    catalogId,
+    headerText,
+    bodyText,
+    footerText,
+    sections,
+    contextMessageId,
+  } = args
+  if (!catalogId.trim()) throw new Error('Catalog ID is required.')
+  if (!headerText.trim()) throw new Error('Header text is required for product list.')
+  validateInteractiveBody(bodyText)
+  validateInteractiveHeaderFooter(headerText, footerText)
+
+  const interactive: Record<string, unknown> = {
+    type: 'product_list',
+    header: { type: 'text', text: headerText },
+    body: { text: bodyText },
+    action: {
+      catalog_id: catalogId.trim(),
+      sections: sections.map((s) => ({
+        title: s.title,
+        product_items: s.product_retailer_ids.map((sku) => ({
+          product_retailer_id: sku.trim(),
+        })),
+      })),
+    },
+  }
   if (footerText) interactive.footer = { text: footerText }
 
   const body: Record<string, unknown> = {

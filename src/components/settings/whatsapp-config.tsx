@@ -10,6 +10,7 @@ import { SettingsPanelHead } from './settings-panel-head';
 import { CredentialsForm } from './whatsapp/credentials-form';
 import { SetupInstructions } from './whatsapp/setup-instructions';
 import { StatusBanners } from './whatsapp/status-banners';
+import { WhatsAppCatalogCard } from './whatsapp/catalog-card';
 import {
   MASKED_TOKEN,
   META_ID_RE,
@@ -508,6 +509,11 @@ export function WhatsAppConfig() {
             onSave={handleSave}
             onTestConnection={handleTestConnection}
             onReset={handleReset}
+          />
+
+          <WhatsAppCatalogCard
+            configured={Boolean(config)}
+            canEditSettings={canEditSettings}
           />
         </div>
 

@@ -401,6 +401,7 @@ async function processMessage(
     mediaUrl,
     mediaType,
     interactiveReplyId,
+    interactivePayload,
     errorCode,
     errorTitle,
     errorDetails,
@@ -464,6 +465,7 @@ async function processMessage(
         // the column; null for every other content_type so existing inserts
         // behave identically.
         interactive_reply_id: interactiveReplyId,
+        ...(interactivePayload ? { interactive_payload: interactivePayload } : {}),
         // Non-null only for a `type: 'unsupported'` delivery, where they
         // hold Meta's reason. Inbound rows are never status='failed', so
         // the thread's delivery-failure banner (which gates on that) is
@@ -599,12 +601,30 @@ async function processMessage(
       })
   const contentConsumed = flowConsumed || automationConsumed
 
+  // If the customer submitted a WhatsApp shopping cart order, create a deal
+  // in the account's default pipeline (idempotent via external_order_id).
+  const isOrderMessage = message.type === 'order' && interactivePayload?.kind === 'order'
+  if (isOrderMessage) {
+    await recordInboundOrderDeal({
+      accountId,
+      userId: configOwnerUserId,
+      contactId: contactRecord.id,
+      conversationId: conversation.id,
+      contactName: contactRecord.name || contactRecord.phone || 'Customer',
+      messageId: message.id,
+      totalAmount: interactivePayload.total_amount,
+      currency: interactivePayload.currency,
+      summary: contentText ?? 'WhatsApp Catalog Order',
+    })
+  }
+
   const automationTriggers: (
     | 'new_contact_created'
     | 'first_inbound_message'
     | 'new_message_received'
     | 'keyword_match'
     | 'interactive_reply'
+    | 'order_received'
   )[] = []
   // Content-level triggers are suppressed when a flow or a waiting
   // automation consumed the message — see the comment blocks above.
@@ -616,6 +636,9 @@ async function processMessage(
     // have consumed the reply and this is skipped.
     if (interactiveReplyId) {
       automationTriggers.push('interactive_reply')
+    }
+    if (isOrderMessage) {
+      automationTriggers.push('order_received')
     }
   }
   // new_contact_created fires only when the webhook just auto-created the
@@ -634,6 +657,10 @@ async function processMessage(
   // logging zero steps. `runAutomationsForTrigger` owns its own try/catch
   // and never throws; the `.catch` is belt-and-braces so one trigger
   // type's failure can't skip the rest of the loop.
+  const orderItemsCount = isOrderMessage
+    ? interactivePayload.items.reduce((sum, it) => sum + it.quantity, 0)
+    : undefined
+
   for (const triggerType of automationTriggers) {
     await runAutomationsForTrigger({
       accountId,
@@ -645,6 +672,13 @@ async function processMessage(
         // Only set on interactive taps; drives the interactive_reply
         // trigger's exact-id match.
         interactive_reply_id: interactiveReplyId ?? undefined,
+        ...(isOrderMessage
+          ? {
+              order_total: String(interactivePayload.total_amount),
+              order_currency: interactivePayload.currency,
+              order_items_count: String(orderItemsCount ?? 0),
+            }
+          : {}),
       },
     }).catch((err) => console.error('[automations] dispatch failed:', err))
   }
@@ -680,4 +714,65 @@ async function processMessage(
     content_type: contentType,
     text: contentText,
   })
+}
+
+async function recordInboundOrderDeal(args: {
+  accountId: string
+  userId: string
+  contactId: string
+  conversationId: string
+  contactName: string
+  messageId: string
+  totalAmount: number
+  currency: string
+  summary: string
+}) {
+  try {
+    const db = supabaseAdmin()
+    const { data: pipelines } = await db
+      .from('pipelines')
+      .select('id')
+      .eq('account_id', args.accountId)
+      .order('is_default', { ascending: false })
+      .order('created_at', { ascending: true })
+      .limit(1)
+
+    const pipelineId = pipelines?.[0]?.id
+    if (!pipelineId) return
+
+    const { data: stages } = await db
+      .from('pipeline_stages')
+      .select('id')
+      .eq('pipeline_id', pipelineId)
+      .order('position', { ascending: true })
+      .limit(1)
+
+    const stageId = stages?.[0]?.id
+    if (!stageId) return
+
+    const { error } = await db.from('deals').insert({
+      account_id: args.accountId,
+      user_id: args.userId,
+      pipeline_id: pipelineId,
+      stage_id: stageId,
+      contact_id: args.contactId,
+      conversation_id: args.conversationId,
+      title: `WhatsApp Order — ${args.contactName}`,
+      value: args.totalAmount,
+      currency: args.currency,
+      notes: args.summary,
+      status: 'active',
+      external_source: 'whatsapp_catalog',
+      external_order_id: args.messageId,
+    })
+
+    if (error && error.code !== '23505') {
+      console.error('[webhook] recordInboundOrderDeal insert error:', error.message)
+    }
+  } catch (err) {
+    console.error(
+      '[webhook] recordInboundOrderDeal failed:',
+      err instanceof Error ? err.message : err,
+    )
+  }
 }

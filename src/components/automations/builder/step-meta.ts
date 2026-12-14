@@ -16,6 +16,7 @@ import {
   Zap,
   MousePointerClick,
   List,
+  ShoppingBag,
 } from "lucide-react"
 
 import type {
@@ -25,6 +26,7 @@ import type {
 } from "@/types"
 import {
   blankButtonsPayload,
+  blankCatalogPayload,
   blankListPayload,
 } from "@/components/interactive/interactive-builder"
 import { interactivePayloadPreviewText } from "@/lib/whatsapp/interactive"
@@ -45,6 +47,7 @@ export const STEP_META: Record<AutomationStepType, StepMeta> = {
   send_message: { label: "send_message", icon: MessageSquare, border: "border-l-primary" },
   send_buttons: { label: "send_buttons", icon: MousePointerClick, border: "border-l-primary" },
   send_list: { label: "send_list", icon: List, border: "border-l-primary" },
+  send_catalog: { label: "send_catalog", icon: ShoppingBag, border: "border-l-primary" },
   send_template: { label: "send_template", icon: FileText, border: "border-l-primary" },
   add_tag: { label: "add_tag", icon: Tag, border: "border-l-primary" },
   remove_tag: { label: "remove_tag", icon: TagIcon, border: "border-l-primary" },
@@ -61,6 +64,7 @@ export const ADDABLE_STEPS: AutomationStepType[] = [
   "send_message",
   "send_buttons",
   "send_list",
+  "send_catalog",
   "send_template",
   "add_tag",
   "remove_tag",
@@ -82,6 +86,7 @@ export const TRIGGER_OPTIONS: { value: AutomationTriggerType }[] = [
   { value: "conversation_assigned" },
   { value: "tag_added" },
   { value: "time_based" },
+  { value: "order_received" },
 ]
 
 // The send_buttons / send_list step_config IS an InteractiveMessagePayload,
@@ -105,6 +110,8 @@ export function blankConfig(type: AutomationStepType): Record<string, unknown> {
       return toStepConfig(blankButtonsPayload())
     case "send_list":
       return toStepConfig(blankListPayload())
+    case "send_catalog":
+      return toStepConfig(blankCatalogPayload())
     case "send_template":
       return { template_name: "", language: "en_US" }
     case "add_tag":
@@ -137,7 +144,8 @@ export function previewFor(
     case "send_message":
       return (step.step_config.text as string) || t("preview.noText")
     case "send_buttons":
-    case "send_list": {
+    case "send_list":
+    case "send_catalog": {
       const preview =
         interactivePayloadPreviewText(asInteractive(step.step_config)) || t("preview.noBody")
       return step.step_config.wait_for_reply
