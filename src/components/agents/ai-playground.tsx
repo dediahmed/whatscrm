@@ -583,7 +583,7 @@ export function AiPlayground({ initialConfig, onGoToSetup }: AiPlaygroundProps) 
   ]
 
   return (
-    <div className="relative flex h-[calc(100vh-12.5rem)] min-h-[540px] w-full overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
+    <div className="relative flex h-[calc(100vh-7.5rem)] min-h-[540px] w-full overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
       <PlaygroundSidebar
         sidebarOpen={sidebarOpen}
         mobileDrawerOpen={mobileDrawerOpen}

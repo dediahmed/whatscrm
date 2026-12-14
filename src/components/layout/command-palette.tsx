@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
+  BarChart3,
   Bell,
   Bot,
   GitBranch,
@@ -12,6 +13,7 @@ import {
   Radio,
   Search,
   Settings,
+  Settings2,
   SunMoon,
   Users,
   Workflow,
@@ -19,6 +21,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { useAuth } from "@/hooks/use-auth";
 import { useTheme } from "@/hooks/use-theme";
 import { cn } from "@/lib/utils";
 
@@ -38,9 +41,11 @@ export function CommandPalette({
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
+  const { canEditSettings } = useAuth();
   const { toggleMode } = useTheme();
   const reduceMotion = useReducedMotion();
   const tSidebar = useTranslations("Sidebar");
+  const tAgents = useTranslations("Agents");
   const t = useTranslations("CommandPalette");
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -61,6 +66,10 @@ export function CommandPalette({
       { id: "automations", label: tSidebar("automations"), group: "navigation", icon: Zap, run: go("/automations") },
       { id: "flows", label: tSidebar("flows"), group: "navigation", icon: Workflow, run: go("/flows") },
       { id: "agents", label: tSidebar("aiAgents"), group: "navigation", icon: Bot, run: go("/agents") },
+      { id: "agents-setup", label: `${tSidebar("aiAgents")} — ${tAgents("tabSetup")}`, group: "navigation", icon: Settings2, run: go("/agents/setup") },
+      ...(canEditSettings
+        ? [{ id: "agents-usage", label: `${tSidebar("aiAgents")} — ${tAgents("tabUsage")}`, group: "navigation" as const, icon: BarChart3, run: go("/agents/usage") }]
+        : []),
       { id: "settings", label: tSidebar("settings"), group: "navigation", icon: Settings, run: go("/settings") },
       {
         id: "toggle-mode",
@@ -73,7 +82,7 @@ export function CommandPalette({
         },
       },
     ];
-  }, [onOpenChange, router, t, tSidebar, toggleMode]);
+  }, [canEditSettings, onOpenChange, router, t, tAgents, tSidebar, toggleMode]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

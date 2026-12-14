@@ -64,6 +64,7 @@ export function Header({
   onOpenCommandPalette,
 }: HeaderProps) {
   const t = useTranslations("Header");
+  const tAgents = useTranslations("Agents");
   const tSidebar = useTranslations("Sidebar");
   const tCmd = useTranslations("CommandPalette");
   const tAppearance = useTranslations("Settings.appearance");
@@ -71,6 +72,12 @@ export function Header({
   const { profile, canEditSettings, signOut } = useAuth();
   const { theme, setTheme } = useTheme();
   const titleKey = getPageTitleKey(pathname);
+  const agentSubLabel =
+    pathname === "/agents/setup"
+      ? tAgents("tabSetup")
+      : pathname === "/agents/usage"
+        ? tAgents("tabUsage")
+        : null;
 
   const initial =
     profile?.full_name?.charAt(0)?.toUpperCase() ??
@@ -102,7 +109,13 @@ export function Header({
         )}
 
         <h1 className="truncate text-lg font-semibold tracking-tight text-foreground sm:text-xl">
-          {t(titleKey as string)}
+          <span>{t(titleKey as string)}</span>
+          {agentSubLabel && (
+            <>
+              <span className="mx-1.5 text-muted-foreground/60">/</span>
+              <span className="font-medium text-muted-foreground">{agentSubLabel}</span>
+            </>
+          )}
         </h1>
       </div>
 

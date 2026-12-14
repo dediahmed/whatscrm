@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
 import {
+  BarChart3,
   Bell,
   Bot,
+  ChevronDown,
   ChevronLeft,
+  ChevronRight,
   Crown,
   GitBranch,
   LayoutDashboard,
@@ -15,6 +17,7 @@ import {
   MessageSquare,
   Radio,
   Settings,
+  Settings2,
   Shield,
   User,
   UserCog,
@@ -110,8 +113,6 @@ const navGroups: NavGroup[] = [
   },
 ];
 
-const railItems: NavItem[] = navGroups.flatMap((g) => g.items);
-
 const bottomNavItems: NavItem[] = [
   { href: "/settings", labelKey: "settings", icon: Settings },
 ];
@@ -131,12 +132,26 @@ export function Sidebar({
   onToggleCollapse,
 }: SidebarProps) {
   const t = useTranslations("Sidebar");
+  const tAgents = useTranslations("Agents");
   const pathname = usePathname();
-  const reduceMotion = useReducedMotion();
   const { profile, profileLoading, account, accountRole, canEditSettings, signOut } =
     useAuth();
   const totalUnread = useTotalUnread();
   const unreadNotifications = useUnreadNotifications();
+
+  const [hoverExpanded, setHoverExpanded] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [agentsOpen, setAgentsOpen] = useState(true);
+  const suppressHoverRef = useRef(false);
+
+  const desktopExpanded = !collapsed || hoverExpanded || userMenuOpen;
+
+  const agentSubItems = [
+    { href: "/agents/setup", label: tAgents("tabSetup"), icon: Settings2 },
+    ...(canEditSettings
+      ? [{ href: "/agents/usage", label: tAgents("tabUsage"), icon: BarChart3 }]
+      : []),
+  ];
 
   const showAccountStrip =
     !profileLoading &&
@@ -162,10 +177,25 @@ export function Sidebar({
     };
   }, [open, onClose]);
 
-  const activeRoute = (href: string) =>
-    pathname === href || (href !== "/dashboard" && pathname.startsWith(href));
+  const handleToggleCollapse = () => {
+    if (!onToggleCollapse) return;
+    if (!collapsed) {
+      suppressHoverRef.current = true;
+      setHoverExpanded(false);
+    } else {
+      suppressHoverRef.current = false;
+      setHoverExpanded(false);
+    }
+    onToggleCollapse();
+  };
 
-  const capsuleFillPct = Math.min(100, Math.max(28, 35 + totalUnread * 12));
+  const activeRoute = (href: string) => {
+    if (href === "/agents") return pathname === "/agents";
+    return pathname === href || (href !== "/dashboard" && pathname.startsWith(href));
+  };
+
+  const isOnAgentsSection = pathname.startsWith("/agents");
+  const showAgentsSubmenu = agentsOpen || isOnAgentsSection;
 
   return (
     <>
@@ -181,324 +211,406 @@ export function Sidebar({
         )}
       />
 
-      {/* Desktop Far-Left Icon Rail */}
-      <aside
-        aria-label={t("primaryNav")}
-        className="hidden w-16 shrink-0 flex-col items-center gap-3 border-r border-sidebar-border bg-[var(--sidebar-rail)] py-3.5 lg:flex"
+      {/* Sticky Desktop Rail (expands by default & on hover when collapsed) + Mobile Drawer */}
+      <div
+        className={cn(
+          "lg:relative lg:shrink-0 lg:transition-[width] lg:duration-200 lg:ease-out",
+          collapsed ? "lg:w-16" : "lg:w-60",
+        )}
       >
-        <Link
-          href="/dashboard"
-          aria-label={t("title")}
-          className="transition-transform hover:scale-105"
-        >
-          <BrandMark />
-        </Link>
-
-        <Link
-          href="/inbox"
-          aria-label={t("unreadConversations", { count: totalUnread })}
-          className="telemetry-capsule flex h-20 w-11 flex-col items-center justify-between rounded-xl px-1 py-2 text-center"
+        <aside
+          aria-label={t("primaryNav")}
+          onMouseEnter={() => {
+            if (collapsed && !suppressHoverRef.current) {
+              setHoverExpanded(true);
+            }
+          }}
+          onMouseLeave={() => {
+            suppressHoverRef.current = false;
+            setHoverExpanded(false);
+          }}
+          className={cn(
+            "fixed inset-y-0 left-0 z-40 flex h-full w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[transform,width,box-shadow] duration-200 ease-out will-change-transform",
+            open ? "translate-x-0" : "-translate-x-full",
+            "lg:absolute lg:inset-y-0 lg:left-0 lg:z-30 lg:translate-x-0 lg:overflow-x-hidden",
+            desktopExpanded ? "lg:w-60" : "lg:w-16",
+            collapsed && desktopExpanded && "lg:shadow-xl",
+          )}
         >
           <div
-            className="telemetry-fill"
-            style={{ height: `${capsuleFillPct}%` }}
-          />
-          <span className="relative z-10 font-mono text-xs font-semibold tabular-nums text-foreground">
-            {totalUnread > 99 ? "99+" : totalUnread}
-          </span>
-          <span className="relative z-10 font-mono text-xs font-medium text-muted-foreground">
-            {totalUnread > 0 ? "INB" : "OK"}
-          </span>
-        </Link>
-
-        <div className="h-px w-6 bg-sidebar-border" />
-
-        <div className="flex w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto px-2">
-          {railItems.map((item) => {
-            const isActive = activeRoute(item.href);
-            const showDot = item.href === "/inbox" && totalUnread > 0 && !isActive;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                title={t(item.labelKey as string)}
-                aria-label={t(item.labelKey as string)}
+            className={cn(
+              "flex h-16 shrink-0 items-center gap-2 border-b border-sidebar-border px-4",
+              desktopExpanded ? "justify-between" : "justify-between lg:justify-center lg:px-2",
+            )}
+          >
+            <Link
+              href="/dashboard"
+              aria-label={t("title")}
+              className="flex min-w-0 items-center gap-2.5"
+            >
+              <BrandMark className="h-8 w-8 shrink-0" />
+              <div className={cn("min-w-0", !desktopExpanded && "lg:hidden")}>
+                <div className="truncate text-sm font-semibold tracking-tight text-foreground">
+                  {t("title")}
+                </div>
+                <div className="truncate text-xs text-muted-foreground">
+                  {t("workspaceSubtitle")}
+                </div>
+              </div>
+            </Link>
+            {onToggleCollapse && (
+              <button
+                type="button"
+                onClick={handleToggleCollapse}
+                title={collapsed ? t("expandSidebar") : t("collapseSidebar")}
+                aria-label={collapsed ? t("expandSidebar") : t("collapseSidebar")}
                 className={cn(
-                  "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors",
-                  isActive
-                    ? "text-primary"
-                    : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
+                  "hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground lg:flex",
+                  !desktopExpanded && "lg:hidden",
                 )}
               >
-                {isActive && (
-                  <motion.span
-                    layoutId={reduceMotion ? undefined : "rail-active-pill"}
-                    transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                    className="absolute inset-0 rounded-xl bg-primary-soft"
-                  />
+                {collapsed ? (
+                  <ChevronRight className="h-4 w-4" />
+                ) : (
+                  <ChevronLeft className="h-4 w-4" />
                 )}
-                <item.icon className="relative z-10 h-4 w-4" />
-                {showDot && (
-                  <span className="absolute top-2 right-2 z-10 h-2 w-2 rounded-full bg-primary" />
-                )}
-              </Link>
-            );
-          })}
-        </div>
-
-        <div className="flex w-full flex-col items-center gap-1.5 border-t border-sidebar-border px-2 pt-2">
-          <Link
-            href="/settings"
-            title={t("settings")}
-            aria-label={t("settings")}
-            className={cn(
-              "relative flex h-10 w-10 items-center justify-center rounded-xl transition-colors",
-              pathname.startsWith("/settings")
-                ? "text-primary"
-                : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
+              </button>
             )}
-          >
-            {pathname.startsWith("/settings") && (
-              <motion.span
-                layoutId={reduceMotion ? undefined : "rail-active-pill"}
-                transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                className="absolute inset-0 rounded-xl bg-primary-soft"
-              />
-            )}
-            <Settings className="relative z-10 h-4 w-4" />
-          </Link>
-        </div>
-      </aside>
-
-      {/* Collapsible Sub-Sidebar (desktop) / Slide-over Drawer (mobile) */}
-      <aside
-        className={cn(
-          "fixed inset-y-0 left-0 z-40 flex h-full w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[transform,width] duration-200 ease-out will-change-transform",
-          open ? "translate-x-0" : "-translate-x-full",
-          "lg:static lg:z-0 lg:translate-x-0 lg:overflow-hidden",
-          collapsed ? "lg:w-0 lg:border-r-0" : "lg:w-60",
-        )}
-        aria-label={t("primaryNav")}
-      >
-        <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-sidebar-border px-4">
-          <Link href="/dashboard" className="flex min-w-0 items-center gap-2.5">
-            <BrandMark className="h-8 w-8 lg:hidden" />
-            <div className="min-w-0">
-              <div className="truncate text-sm font-semibold tracking-tight text-foreground">
-                {t("title")}
-              </div>
-              <div className="truncate text-xs text-muted-foreground">
-                {t("workspaceSubtitle")}
-              </div>
-            </div>
-          </Link>
-          {onToggleCollapse && (
             <button
               type="button"
-              onClick={onToggleCollapse}
-              title={t("collapseSidebar")}
-              aria-label={t("collapseSidebar")}
-              className="hidden h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground lg:flex"
+              onClick={onClose}
+              aria-label={t("closeMenu")}
+              className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground hover:bg-sidebar-accent hover:text-foreground lg:hidden"
             >
-              <ChevronLeft className="h-4 w-4" />
+              <X className="h-5 w-5" />
             </button>
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t("closeMenu")}
-            className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground hover:bg-sidebar-accent hover:text-foreground lg:hidden"
+          </div>
+
+          <nav
+            className={cn(
+              "flex-1 space-y-5 overflow-y-auto overflow-x-hidden px-3 py-4",
+              !desktopExpanded && "lg:space-y-2 lg:px-2",
+            )}
           >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
+            {navGroups.map((group, groupIdx) => (
+              <div key={group.labelKey}>
+                {groupIdx > 0 && (
+                  <div
+                    className={cn(
+                      "hidden",
+                      !desktopExpanded && "lg:mx-auto lg:my-2 lg:block lg:h-px lg:w-6 lg:bg-sidebar-border",
+                    )}
+                  />
+                )}
+                <div
+                  className={cn(
+                    "mb-1.5 px-3 text-xs font-medium uppercase tracking-wider text-muted-foreground/80",
+                    !desktopExpanded && "lg:hidden",
+                  )}
+                >
+                  {t(group.labelKey as string)}
+                </div>
+                <ul className="flex flex-col gap-1">
+                  {group.items.map((item) => {
+                    const isAgents = item.href === "/agents";
+                    const isActive = activeRoute(item.href);
+                    const railActive = isAgents ? isOnAgentsSection : isActive;
+                    const showUnreadDot =
+                      item.href === "/inbox" && totalUnread > 0 && !isActive;
+                    const showNotificationBadge =
+                      item.href === "/notifications" && unreadNotifications > 0;
 
-        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
-          {navGroups.map((group) => (
-            <div key={group.labelKey}>
-              <div className="mb-1.5 px-3 text-xs font-medium uppercase tracking-wider text-muted-foreground/80">
-                {t(group.labelKey as string)}
+                    return (
+                      <li key={item.href}>
+                        <div className="flex items-center gap-1">
+                          <Link
+                            href={item.href}
+                            title={!desktopExpanded ? t(item.labelKey as string) : undefined}
+                            aria-label={t(item.labelKey as string)}
+                            className={cn(
+                              "relative flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors lg:py-2",
+                              !desktopExpanded &&
+                                "lg:mx-auto lg:h-10 lg:w-10 lg:flex-none lg:justify-center lg:px-0 lg:py-0",
+                              isActive
+                                ? "bg-card-2 font-semibold text-foreground"
+                                : railActive && !desktopExpanded
+                                  ? "bg-primary-soft text-primary"
+                                  : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
+                            )}
+                          >
+                            <item.icon
+                              className={cn(
+                                "h-4 w-4 shrink-0",
+                                (isActive || (isAgents && isOnAgentsSection)) && "text-primary",
+                              )}
+                            />
+                            <span
+                              className={cn(
+                                "flex-1 truncate",
+                                !desktopExpanded && "lg:hidden",
+                              )}
+                            >
+                              {t(item.labelKey as string)}
+                            </span>
+                            {item.beta && (
+                              <span
+                                aria-label={t("beta")}
+                                className={cn(
+                                  "rounded-full border border-amber-500/35 bg-amber-500/12 px-2 py-0.5 text-xs font-medium text-amber-400",
+                                  !desktopExpanded && "lg:hidden",
+                                )}
+                              >
+                                {t("beta")}
+                              </span>
+                            )}
+                            {showUnreadDot && (
+                              <>
+                                <span
+                                  aria-label={t("unreadConversations", {
+                                    count: totalUnread,
+                                  })}
+                                  className={cn(
+                                    "rounded-full bg-primary-soft px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-primary",
+                                    !desktopExpanded && "lg:hidden",
+                                  )}
+                                >
+                                  {totalUnread}
+                                </span>
+                                <span
+                                  aria-hidden="true"
+                                  className={cn(
+                                    "hidden",
+                                    !desktopExpanded &&
+                                      "lg:absolute lg:top-2 lg:right-2 lg:block lg:h-2 lg:w-2 lg:rounded-full lg:bg-primary",
+                                  )}
+                                />
+                              </>
+                            )}
+                            {showNotificationBadge && (
+                              <>
+                                <span
+                                  aria-label={t("unreadNotifications", {
+                                    count: unreadNotifications,
+                                  })}
+                                  className={cn(
+                                    "flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 font-mono text-xs font-semibold tabular-nums text-primary-foreground",
+                                    !desktopExpanded && "lg:hidden",
+                                  )}
+                                >
+                                  {unreadNotifications > 9 ? "9+" : unreadNotifications}
+                                </span>
+                                <span
+                                  aria-hidden="true"
+                                  className={cn(
+                                    "hidden",
+                                    !desktopExpanded &&
+                                      "lg:absolute lg:top-2 lg:right-2 lg:block lg:h-2 lg:w-2 lg:rounded-full lg:bg-primary",
+                                  )}
+                                />
+                              </>
+                            )}
+                          </Link>
+
+                          {isAgents && (
+                            <button
+                              type="button"
+                              onClick={() => setAgentsOpen((prev) => !prev)}
+                              aria-label={tAgents("title")}
+                              aria-expanded={showAgentsSubmenu}
+                              className={cn(
+                                "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground",
+                                !desktopExpanded && "lg:hidden",
+                              )}
+                            >
+                              <ChevronDown
+                                className={cn(
+                                  "h-3.5 w-3.5 transition-transform duration-150",
+                                  !showAgentsSubmenu && "-rotate-90",
+                                )}
+                              />
+                            </button>
+                          )}
+                        </div>
+
+                        {isAgents && showAgentsSubmenu && (
+                          <ul
+                            className={cn(
+                              "mt-1 ml-5 space-y-0.5 border-l border-sidebar-border pl-2.5",
+                              !desktopExpanded && "lg:hidden",
+                            )}
+                          >
+                            {agentSubItems.map((sub) => {
+                              const subActive = pathname === sub.href;
+                              return (
+                                <li key={sub.href}>
+                                  <Link
+                                    href={sub.href}
+                                    className={cn(
+                                      "flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors",
+                                      subActive
+                                        ? "bg-card-2 font-semibold text-foreground"
+                                        : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
+                                    )}
+                                  >
+                                    <sub.icon
+                                      className={cn(
+                                        "h-3.5 w-3.5 shrink-0",
+                                        subActive && "text-primary",
+                                      )}
+                                    />
+                                    <span className="truncate">{sub.label}</span>
+                                  </Link>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
-              <ul className="flex flex-col gap-1">
-                {group.items.map((item) => {
-                  const isActive = activeRoute(item.href);
-                  const showUnreadDot =
-                    item.href === "/inbox" && totalUnread > 0 && !isActive;
-                  const showNotificationBadge =
-                    item.href === "/notifications" && unreadNotifications > 0;
+            ))}
 
+            <div className="border-t border-sidebar-border pt-3">
+              <ul className="flex flex-col gap-1">
+                {bottomNavItems.map((item) => {
+                  const isActive = pathname.startsWith(item.href);
                   return (
                     <li key={item.href}>
                       <Link
                         href={item.href}
+                        title={!desktopExpanded ? t(item.labelKey as string) : undefined}
+                        aria-label={t(item.labelKey as string)}
                         className={cn(
-                          "relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors lg:py-2",
+                          "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors lg:py-2",
+                          !desktopExpanded &&
+                            "lg:mx-auto lg:h-10 lg:w-10 lg:justify-center lg:px-0 lg:py-0",
                           isActive
-                            ? "bg-card-2 text-foreground font-semibold"
+                            ? "bg-card-2 font-semibold text-foreground"
                             : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
                         )}
                       >
                         <item.icon
-                          className={cn(
-                            "h-4 w-4 shrink-0",
-                            isActive ? "text-primary" : "",
-                          )}
+                          className={cn("h-4 w-4 shrink-0", isActive ? "text-primary" : "")}
                         />
-                        <span className="flex-1 truncate">
+                        <span className={cn("truncate", !desktopExpanded && "lg:hidden")}>
                           {t(item.labelKey as string)}
                         </span>
-                        {item.beta && (
-                          <span
-                            aria-label={t("beta")}
-                            className="rounded-full border border-amber-500/35 bg-amber-500/12 px-2 py-0.5 text-xs font-medium text-amber-400"
-                          >
-                            {t("beta")}
-                          </span>
-                        )}
-                        {showUnreadDot && (
-                          <span
-                            aria-label={t("unreadConversations", {
-                              count: totalUnread,
-                            })}
-                            className="rounded-full bg-primary-soft px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-primary"
-                          >
-                            {totalUnread}
-                          </span>
-                        )}
-                        {showNotificationBadge && (
-                          <span
-                            aria-label={t("unreadNotifications", {
-                              count: unreadNotifications,
-                            })}
-                            className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 font-mono text-xs font-semibold tabular-nums text-primary-foreground"
-                          >
-                            {unreadNotifications > 9 ? "9+" : unreadNotifications}
-                          </span>
-                        )}
                       </Link>
                     </li>
                   );
                 })}
               </ul>
             </div>
-          ))}
+          </nav>
 
-          <div className="border-t border-sidebar-border pt-3">
-            <ul className="flex flex-col gap-1">
-              {bottomNavItems.map((item) => {
-                const isActive = pathname.startsWith(item.href);
-                return (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      className={cn(
-                        "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors lg:py-2",
-                        isActive
-                          ? "bg-card-2 text-foreground font-semibold"
-                          : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
-                      )}
-                    >
-                      <item.icon
-                        className={cn("h-4 w-4", isActive ? "text-primary" : "")}
-                      />
-                      {t(item.labelKey as string)}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        </nav>
-
-        <div className="shrink-0 border-t border-sidebar-border p-3">
-          {showAccountStrip && account?.name ? (
-            <div className="mb-2 flex items-center gap-2 px-3 text-xs text-muted-foreground">
-              <UsersRound className="size-3.5 shrink-0" />
-              <span className="truncate" title={account.name}>
-                {account.name}
-              </span>
-              {accountRole ? (
-                (() => {
-                  const meta = ROLE_CHIP[accountRole];
-                  const Icon = meta.icon;
-                  return (
-                    <span
-                      className={`ml-auto inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${meta.className}`}
-                    >
-                      <Icon className="size-3" />
-                      {t(meta.labelKey as string)}
-                    </span>
-                  );
-                })()
-              ) : null}
-            </div>
-          ) : null}
-          <DropdownMenu>
-            <DropdownMenuTrigger className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card-2 px-3 py-2 text-left transition-colors hover:border-foreground/20 focus:outline-none data-popup-open:border-foreground/20">
-              <Avatar className="size-8 shrink-0">
-                {profile?.avatar_url ? (
-                  <AvatarImage
-                    src={profile.avatar_url}
-                    alt={profile.full_name ?? t("defaultAvatar")}
-                  />
+          <div
+            className={cn(
+              "shrink-0 border-t border-sidebar-border p-3",
+              !desktopExpanded && "lg:px-2 lg:py-2.5",
+            )}
+          >
+            {showAccountStrip && account?.name ? (
+              <div
+                className={cn(
+                  "mb-2 flex items-center gap-2 px-3 text-xs text-muted-foreground",
+                  !desktopExpanded && "lg:hidden",
+                )}
+              >
+                <UsersRound className="size-3.5 shrink-0" />
+                <span className="truncate" title={account.name}>
+                  {account.name}
+                </span>
+                {accountRole ? (
+                  (() => {
+                    const meta = ROLE_CHIP[accountRole];
+                    const Icon = meta.icon;
+                    return (
+                      <span
+                        className={`ml-auto inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${meta.className}`}
+                      >
+                        <Icon className="size-3" />
+                        {t(meta.labelKey as string)}
+                      </span>
+                    );
+                  })()
                 ) : null}
-                <AvatarFallback className="bg-primary-soft text-xs font-semibold text-primary">
-                  {profile?.full_name?.charAt(0)?.toUpperCase() ??
-                    profile?.email?.charAt(0)?.toUpperCase() ??
-                    "U"}
-                </AvatarFallback>
-              </Avatar>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-semibold text-foreground">
-                  {profile?.full_name ?? t("defaultUser")}
-                </p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {profile?.email ?? ""}
-                </p>
               </div>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              side="top"
-              sideOffset={6}
-              className="min-w-56 bg-popover text-popover-foreground ring-border"
-            >
-              <DropdownMenuItem
-                render={
-                  <Link
-                    href="/settings?tab=profile"
-                    onClick={onClose}
-                    className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
-                  />
-                }
+            ) : null}
+            <DropdownMenu open={userMenuOpen} onOpenChange={setUserMenuOpen}>
+              <DropdownMenuTrigger
+                className={cn(
+                  "flex w-full items-center gap-3 rounded-2xl border border-border bg-card-2 px-3 py-2 text-left transition-colors hover:border-foreground/20 focus:outline-none data-popup-open:border-foreground/20",
+                  !desktopExpanded &&
+                    "lg:mx-auto lg:h-10 lg:w-10 lg:justify-center lg:rounded-xl lg:border-transparent lg:bg-transparent lg:px-0 lg:py-0 lg:hover:bg-sidebar-accent",
+                )}
               >
-                <User className="size-4" />
-                {t("menuProfile")}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                render={
-                  <Link
-                    href={canEditSettings ? "/settings?tab=whatsapp" : "/settings"}
-                    onClick={onClose}
-                    className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
-                  />
-                }
+                <Avatar className="size-8 shrink-0">
+                  {profile?.avatar_url ? (
+                    <AvatarImage
+                      src={profile.avatar_url}
+                      alt={profile.full_name ?? t("defaultAvatar")}
+                    />
+                  ) : null}
+                  <AvatarFallback className="bg-primary-soft text-xs font-semibold text-primary">
+                    {profile?.full_name?.charAt(0)?.toUpperCase() ??
+                      profile?.email?.charAt(0)?.toUpperCase() ??
+                      "U"}
+                  </AvatarFallback>
+                </Avatar>
+                <div className={cn("min-w-0 flex-1", !desktopExpanded && "lg:hidden")}>
+                  <p className="truncate text-[13px] font-semibold text-foreground">
+                    {profile?.full_name ?? t("defaultUser")}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {profile?.email ?? ""}
+                  </p>
+                </div>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                side="top"
+                sideOffset={6}
+                className="min-w-56 bg-popover text-popover-foreground ring-border"
               >
-                <Settings className="size-4" />
-                {t("menuSettings")}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator className="bg-border" />
-              <DropdownMenuItem
-                onClick={signOut}
-                className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
-              >
-                <LogOut className="size-4" />
-                {t("menuSignOut")}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </aside>
+                <DropdownMenuItem
+                  render={
+                    <Link
+                      href="/settings?tab=profile"
+                      onClick={onClose}
+                      className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
+                    />
+                  }
+                >
+                  <User className="size-4" />
+                  {t("menuProfile")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  render={
+                    <Link
+                      href={canEditSettings ? "/settings?tab=whatsapp" : "/settings"}
+                      onClick={onClose}
+                      className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
+                    />
+                  }
+                >
+                  <Settings className="size-4" />
+                  {t("menuSettings")}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator className="bg-border" />
+                <DropdownMenuItem
+                  onClick={signOut}
+                  className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
+                >
+                  <LogOut className="size-4" />
+                  {t("menuSignOut")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </aside>
+      </div>
     </>
   );
 }
