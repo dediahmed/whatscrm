@@ -1,6 +1,7 @@
 import { History, Loader2, Plus, Search, Trash2, X } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import type { PlaygroundSessionSummary } from '@/lib/ai/playground-sessions'
+import { getModelDisplayLabel } from './types'
 
 interface PlaygroundSidebarProps {
   sidebarOpen: boolean
@@ -41,7 +42,7 @@ export function PlaygroundSidebar({
 
   const body = (
     <div className="flex h-full flex-col bg-card/70">
-      <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-3.5">
+      <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
         <div className="flex min-w-0 items-center gap-2">
           <History className="h-4 w-4 shrink-0 text-muted-foreground" />
           <span className="truncate text-sm font-semibold text-foreground">
@@ -51,7 +52,7 @@ export function PlaygroundSidebar({
         <button
           type="button"
           onClick={onStartNewChat}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-muted/60 px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-muted/60 px-3.5 text-[13px] font-medium text-foreground transition-colors hover:bg-muted"
         >
           <Plus className="h-3.5 w-3.5" />
           <span>{t('newChatShort')}</span>
@@ -66,7 +67,7 @@ export function PlaygroundSidebar({
             value={searchQuery}
             onChange={(e) => onSearchQueryChange(e.target.value)}
             placeholder={t('searchHistory')}
-            className="min-w-0 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+            className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none"
           />
           {searchQuery && (
             <button
@@ -81,13 +82,13 @@ export function PlaygroundSidebar({
         </div>
       </div>
 
-      <div className="px-3.5 pt-1.5 pb-1">
+      <div className="px-4 pt-1.5 pb-1">
         <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
           {t('recentChats')}
         </span>
       </div>
 
-      <div className="flex-1 space-y-1 overflow-y-auto px-2.5 py-1">
+      <div className="flex-1 space-y-1.5 overflow-y-auto px-3 py-1.5">
         {sessionsLoading ? (
           <div className="flex items-center justify-center py-8 text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -99,29 +100,45 @@ export function PlaygroundSidebar({
         ) : (
           filteredSessions.map((s) => {
             const isSelected = s.id === activeSessionId
+            const friendlyModel = s.model
+              ? getModelDisplayLabel(s.provider, s.model)
+              : null
             return (
               <div
                 key={s.id}
-                className={`group flex items-center gap-2 rounded-xl px-2.5 py-2 transition-colors ${
+                className={`group relative rounded-[14px] transition-colors ${
                   isSelected
-                    ? 'border border-border bg-muted text-foreground'
-                    : 'border border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground'
+                    ? 'border border-foreground/15 bg-card-2 text-foreground shadow-xs'
+                    : 'border border-transparent text-muted-foreground hover:border-border hover:bg-muted/60 hover:text-foreground'
                 }`}
               >
+                {isSelected && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-2.5 bottom-2.5 left-0 w-1 rounded-r-full bg-primary"
+                  />
+                )}
                 <button
                   type="button"
                   onClick={() => onSelectSession(s.id)}
-                  className="min-w-0 flex-1 text-left"
+                  className="block w-full min-w-0 px-3 py-2.5 text-left transition-[padding] group-hover:pr-9 group-focus-within:pr-9"
                 >
-                  <p className="truncate text-xs font-medium text-foreground">
+                  <p
+                    title={s.title}
+                    className="truncate text-sm font-semibold leading-snug text-foreground"
+                  >
                     {s.title}
                   </p>
-                  <p className="mt-0.5 flex items-center gap-1.5 text-xs tabular-nums text-muted-foreground">
-                    <span>{t('messageCount', { count: s.message_count })}</span>
-                    {s.model && (
+                  <p className="mt-1 flex min-w-0 items-center gap-1.5 text-xs font-medium leading-[1.3] text-muted-foreground">
+                    <span className="shrink-0 whitespace-nowrap font-mono tabular-nums">
+                      {t('messageCount', { count: s.message_count })}
+                    </span>
+                    {friendlyModel && (
                       <>
-                        <span>·</span>
-                        <span className="truncate">{s.model}</span>
+                        <span className="shrink-0 opacity-50">·</span>
+                        <span title={s.model ?? undefined} className="min-w-0 truncate">
+                          {friendlyModel}
+                        </span>
                       </>
                     )}
                   </p>
@@ -130,7 +147,7 @@ export function PlaygroundSidebar({
                   type="button"
                   onClick={() => onDeleteSession(s.id)}
                   disabled={deletingSessionId === s.id}
-                  className="shrink-0 rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100 focus:opacity-100"
+                  className="absolute top-1/2 right-2 -translate-y-1/2 rounded-lg bg-card/90 p-1.5 text-muted-foreground opacity-0 shadow-xs transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100"
                   title={t('deleteSession')}
                   aria-label={t('deleteSession')}
                 >
@@ -146,8 +163,8 @@ export function PlaygroundSidebar({
         )}
       </div>
 
-      <div className="border-t border-border px-3.5 py-3">
-        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+      <div className="border-t border-border px-4 py-3">
+        <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
           <div className="flex min-w-0 items-center gap-2">
             <span
               className={`h-2 w-2 shrink-0 rounded-full ${
@@ -169,7 +186,7 @@ export function PlaygroundSidebar({
   return (
     <>
       {sidebarOpen && (
-        <aside className="hidden w-[260px] shrink-0 border-r border-border lg:block">
+        <aside className="hidden w-[280px] shrink-0 border-r border-border lg:block">
           {body}
         </aside>
       )}
@@ -182,7 +199,7 @@ export function PlaygroundSidebar({
             onClick={onCloseMobileDrawer}
             className="fixed inset-0 bg-black/50 backdrop-blur-xs"
           />
-          <aside className="relative z-10 h-full w-[272px] border-r border-border bg-card shadow-2xl">
+          <aside className="relative z-10 h-full w-[288px] border-r border-border bg-card shadow-2xl">
             {body}
           </aside>
         </div>

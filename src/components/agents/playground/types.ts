@@ -177,7 +177,40 @@ export async function fileToAttachment(file: File): Promise<ChatAttachment> {
   throw new Error(`Unsupported file type: ${file.name}`)
 }
 
-export function getModelDisplayLabel(provider: AiProvider, modelId: string): string {
-  const known = AI_PROVIDER_MODELS[provider]?.find((m) => m.id === modelId)
-  return known?.label ?? modelId
+export function getModelDisplayLabel(
+  provider: AiProvider | string | null | undefined,
+  modelId: string,
+): string {
+  if (provider && provider in AI_PROVIDER_MODELS) {
+    const known = AI_PROVIDER_MODELS[provider as AiProvider].find((m) => m.id === modelId)
+    if (known) return known.label
+  }
+  for (const options of Object.values(AI_PROVIDER_MODELS)) {
+    const match = options.find((m) => m.id === modelId)
+    if (match) return match.label
+  }
+
+  const trimmed = modelId.trim()
+  if (/^claude-/i.test(trimmed)) {
+    const parts = trimmed.split('-').filter(Boolean)
+    const clean: string[] = []
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i]!
+      if (/^\d{8}$/.test(part)) continue
+      if (
+        /^\d+$/.test(part) &&
+        i + 1 < parts.length &&
+        /^\d{1,2}$/.test(parts[i + 1]!)
+      ) {
+        clean.push(`${part}.${parts[i + 1]}`)
+        i++
+        continue
+      }
+      clean.push(part.charAt(0).toUpperCase() + part.slice(1))
+    }
+    return clean.join(' ')
+  }
+  if (/^gpt-/i.test(trimmed)) return trimmed.replace(/^gpt-/i, 'GPT-')
+  if (/^chatgpt-/i.test(trimmed)) return trimmed.replace(/^chatgpt-/i, 'ChatGPT-')
+  return modelId
 }
