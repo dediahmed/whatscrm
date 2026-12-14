@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Sparkles, CheckCircle2, Trash2, Eye, EyeOff } from 'lucide-react';
+import { Loader2, Sparkles, CheckCircle2, Trash2, Eye, EyeOff, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings } from '@/lib/auth/roles';
 import { Button } from '@/components/ui/button';
@@ -27,6 +27,7 @@ import {
 import { SettingsPanelHead } from './settings-panel-head';
 import { AiKnowledgeCard } from './ai-knowledge';
 import { AI_PROVIDER_DEFAULT_MODEL } from '@/lib/ai/defaults';
+import { AI_PROVIDER_MODELS, type AiModelOption } from '@/lib/ai/models';
 import type { AiProvider } from '@/lib/ai/types';
 import type { AccountMember } from '@/types';
 import { fetchAccountMembers, memberLabel } from '@/lib/account/members';
@@ -61,6 +62,10 @@ export function AiConfig() {
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [loadingModels, setLoadingModels] = useState(false);
+  const [availableModels, setAvailableModels] = useState<AiModelOption[]>([
+    ...AI_PROVIDER_MODELS.openai,
+  ]);
 
   const [configured, setConfigured] = useState(false);
   const [connectedProviders, setConnectedProviders] = useState<
@@ -90,6 +95,50 @@ export function AiConfig() {
   // the loadedAccountIdRef pattern in whatsapp-config.tsx.
   const loadedAccountIdRef = useRef<string | null>(null);
 
+  const loadModelsForProvider = useCallback(
+    async (
+      targetProvider: AiProvider,
+      overrideKey?: string,
+      overrideBaseUrl?: string,
+      hasSavedKey?: boolean,
+    ) => {
+      const staticList = [...(AI_PROVIDER_MODELS[targetProvider] ?? [])];
+      const trimmedKey = overrideKey?.trim();
+      if (!trimmedKey && !hasSavedKey) {
+        setAvailableModels(staticList);
+        return;
+      }
+      setLoadingModels(true);
+      try {
+        const res = await fetch('/api/ai/models', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            provider: targetProvider,
+            api_key: trimmedKey || undefined,
+            base_url:
+              targetProvider === 'openai_compatible'
+                ? overrideBaseUrl?.trim() || undefined
+                : undefined,
+          }),
+        });
+        const data = (await res.json().catch(() => null)) as {
+          models?: AiModelOption[];
+        } | null;
+        if (res.ok && Array.isArray(data?.models) && data.models.length > 0) {
+          setAvailableModels(data.models);
+        } else {
+          setAvailableModels(staticList);
+        }
+      } catch {
+        setAvailableModels(staticList);
+      } finally {
+        setLoadingModels(false);
+      }
+    },
+    [],
+  );
+
   const fetchConfig = useCallback(async () => {
     setLoading(true);
     try {
@@ -99,9 +148,14 @@ export function AiConfig() {
         toast.error(data.error ?? t('loadFailed'));
         return;
       }
-      setConnectedProviders(
-        Array.isArray(data.connected_providers) ? data.connected_providers : [],
-      );
+      const list = Array.isArray(data.connected_providers)
+        ? (data.connected_providers as {
+            provider: AiProvider;
+            model: string;
+            base_url: string | null;
+          }[])
+        : [];
+      setConnectedProviders(list);
       if (data.configured) {
         setConfigured(true);
         setProvider(data.provider);
@@ -118,6 +172,12 @@ export function AiConfig() {
         setHasStoredEmbeddingsKey(Boolean(data.has_embeddings_key));
         setEmbeddingsKey(data.has_embeddings_key ? MASKED_KEY : '');
         setEmbeddingsKeyEdited(false);
+        void loadModelsForProvider(
+          data.provider,
+          undefined,
+          data.base_url ?? undefined,
+          Boolean(data.has_key) || list.some((c) => c.provider === data.provider),
+        );
       } else {
         setConfigured(false);
         setProvider('openai');
@@ -134,13 +194,14 @@ export function AiConfig() {
         setHasStoredEmbeddingsKey(false);
         setEmbeddingsKey('');
         setEmbeddingsKeyEdited(false);
+        setAvailableModels([...AI_PROVIDER_MODELS.openai]);
       }
     } catch {
       toast.error(t('loadFailed'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [loadModelsForProvider]);
 
   useEffect(() => {
     if (!accountId || loadedAccountIdRef.current === accountId) return;
@@ -161,12 +222,14 @@ export function AiConfig() {
       setApiKey(MASKED_KEY);
       setHasStoredKey(true);
       setKeyEdited(false);
+      void loadModelsForProvider(next, undefined, saved.base_url ?? undefined, true);
     } else {
       setModel(next === 'openai_compatible' ? '' : AI_PROVIDER_DEFAULT_MODEL[next]);
       setBaseUrl('');
       setApiKey('');
       setHasStoredKey(false);
       setKeyEdited(true);
+      setAvailableModels([...(AI_PROVIDER_MODELS[next] ?? [])]);
     }
     setShowKey(false);
   };
@@ -204,8 +267,10 @@ export function AiConfig() {
         }),
       });
       const data = await res.json();
-      if (res.ok) toast.success(t('testSuccess'));
-      else toast.error(data.error ?? t('testRejected'));
+      if (res.ok) {
+        toast.success(t('testSuccess'));
+        void loadModelsForProvider(provider, keyPayload(), baseUrl, hasStoredKey);
+      } else toast.error(data.error ?? t('testRejected'));
     } catch {
       toast.error(t('testNetworkError'));
     } finally {
@@ -426,13 +491,61 @@ export function AiConfig() {
 
               <div className="space-y-2">
                 <Label htmlFor="ai-model">{t('model')}</Label>
-                <Input
-                  id="ai-model"
-                  value={model}
-                  onChange={(e) => setModel(e.target.value)}
-                  placeholder={AI_PROVIDER_DEFAULT_MODEL[provider]}
-                  disabled={disabled}
-                />
+                <div className="flex gap-1.5">
+                  <Input
+                    id="ai-model"
+                    value={model}
+                    onChange={(e) => setModel(e.target.value)}
+                    placeholder={AI_PROVIDER_DEFAULT_MODEL[provider]}
+                    disabled={disabled}
+                  />
+                  {canEdit && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      onClick={() =>
+                        void loadModelsForProvider(
+                          provider,
+                          keyPayload(),
+                          baseUrl,
+                          hasStoredKey,
+                        )
+                      }
+                      disabled={disabled || loadingModels}
+                      aria-label="Refresh models"
+                      title="Fetch available models"
+                      className="shrink-0"
+                    >
+                      <RefreshCw
+                        className={`h-4 w-4 ${loadingModels ? 'animate-spin' : ''}`}
+                      />
+                    </Button>
+                  )}
+                </div>
+                {availableModels.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {availableModels.slice(0, 8).map((opt) => {
+                      const active = model.trim() === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => setModel(opt.id)}
+                          title={opt.id}
+                          className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors disabled:opacity-50 ${
+                            active
+                              ? 'border-primary bg-primary/10 font-medium text-foreground'
+                              : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               {provider === 'openai_compatible' && (

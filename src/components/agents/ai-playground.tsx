@@ -12,7 +12,7 @@ import { useTranslations } from 'next-intl'
 import { toast } from 'sonner'
 import { PanelLeft, Plus, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { AI_PROVIDER_MODELS, getModelContextLimit } from '@/lib/ai/models'
+import { AI_PROVIDER_MODELS, getModelContextLimit, type AiModelOption } from '@/lib/ai/models'
 import type { ConnectedProviderSummary } from '@/lib/ai/provider-credentials'
 import type {
   PlaygroundActionRecord,
@@ -57,9 +57,13 @@ export function AiPlayground({ initialConfig, onGoToSetup }: AiPlaygroundProps) 
 
   // Active provider / model / effort
   const [selectedProvider, setSelectedProvider] = useState<AiProvider>('anthropic')
-  const [selectedModel, setSelectedModel] = useState<string>('claude-sonnet-4-6')
+  const [selectedModel, setSelectedModel] = useState<string>('claude-sonnet-5-5')
   const [effort, setEffort] = useState<AiEffort>('medium')
   const [expandedModelKey, setExpandedModelKey] = useState<string | null>(null)
+  const [liveModelsByProvider, setLiveModelsByProvider] = useState<
+    Partial<Record<AiProvider, AiModelOption[]>>
+  >({})
+  const [refreshingModels, setRefreshingModels] = useState(false)
 
   // History sidebar
   const [sidebarOpen, setSidebarOpen] = useState(true)
@@ -139,10 +143,11 @@ export function AiPlayground({ initialConfig, onGoToSetup }: AiPlaygroundProps) 
     async function loadInitial() {
       try {
         const preloaded = initialConfigRef.current
-        const [cfgRes, sessRes, kbRes] = await Promise.all([
+        const [cfgRes, sessRes, kbRes, modelsRes] = await Promise.all([
           preloaded ? Promise.resolve(null) : fetch('/api/ai/config'),
           fetch('/api/ai/playground/sessions'),
           fetch('/api/ai/knowledge'),
+          fetch('/api/ai/models').catch(() => null),
         ])
 
         if (!active) return
@@ -185,6 +190,21 @@ export function AiPlayground({ initialConfig, onGoToSetup }: AiPlaygroundProps) 
             )
           }
         }
+
+        if (modelsRes?.ok) {
+          const mData = (await modelsRes.json().catch(() => null)) as {
+            providers?: Record<string, { models?: AiModelOption[] }>
+          } | null
+          if (mData?.providers) {
+            const mapped: Partial<Record<AiProvider, AiModelOption[]>> = {}
+            for (const [prov, res] of Object.entries(mData.providers)) {
+              if (Array.isArray(res?.models) && res.models.length > 0) {
+                mapped[prov as AiProvider] = res.models
+              }
+            }
+            setLiveModelsByProvider(mapped)
+          }
+        }
       } catch {
         // Non-fatal; individual interactive actions handle errors directly
       } finally {
@@ -223,16 +243,44 @@ export function AiPlayground({ initialConfig, onGoToSetup }: AiPlaygroundProps) 
     [sessions, activeSessionId],
   )
 
+  const handleRefreshModels = async () => {
+    setRefreshingModels(true)
+    try {
+      const res = await fetch('/api/ai/models')
+      const mData = (await res.json().catch(() => null)) as {
+        providers?: Record<string, { models?: AiModelOption[] }>
+      } | null
+      if (res.ok && mData?.providers) {
+        const mapped: Partial<Record<AiProvider, AiModelOption[]>> = {}
+        for (const [prov, entry] of Object.entries(mData.providers)) {
+          if (Array.isArray(entry?.models) && entry.models.length > 0) {
+            mapped[prov as AiProvider] = entry.models
+          }
+        }
+        setLiveModelsByProvider(mapped)
+      }
+    } finally {
+      setRefreshingModels(false)
+    }
+  }
+
+  const resolveModelMeta = (prov: AiProvider, modelId: string): AiModelOption | undefined => {
+    const live = liveModelsByProvider[prov]?.find((m) => m.id === modelId)
+    if (live) return live
+    return AI_PROVIDER_MODELS[prov]?.find((m) => m.id === modelId)
+  }
+
   const modelGroups = useMemo<ModelGroupOption[]>(() => {
     return connectedProviders.map((cp) => {
-      const baseOptions = AI_PROVIDER_MODELS[cp.provider] ?? []
+      const baseOptions =
+        liveModelsByProvider[cp.provider] ?? AI_PROVIDER_MODELS[cp.provider] ?? []
       const hasSavedModel = baseOptions.some((m) => m.id === cp.model)
       const models = hasSavedModel
         ? [...baseOptions]
         : [
             {
               id: cp.model,
-              label: cp.model,
+              label: getModelDisplayLabel(cp.provider, cp.model),
               tag: 'Configured',
               contextLimit: getModelContextLimit(cp.provider, cp.model),
             },
@@ -245,7 +293,7 @@ export function AiPlayground({ initialConfig, onGoToSetup }: AiPlaygroundProps) 
         models,
       }
     })
-  }, [connectedProviders])
+  }, [connectedProviders, liveModelsByProvider])
 
   const startNewChat = () => {
     setActiveSessionId(null)
@@ -629,7 +677,8 @@ export function AiPlayground({ initialConfig, onGoToSetup }: AiPlaygroundProps) 
               <span className="hidden shrink-0 items-center gap-1.5 rounded-full border border-border bg-muted/60 px-2.5 py-1 text-xs font-medium text-muted-foreground sm:inline-flex">
                 <span className={`h-1.5 w-1.5 rounded-full ${activeEffortMeta.dotClass}`} />
                 <span className="max-w-[180px] truncate">
-                  {getModelDisplayLabel(selectedProvider, selectedModel)}
+                  {resolveModelMeta(selectedProvider, selectedModel)?.label ??
+                    getModelDisplayLabel(selectedProvider, selectedModel)}
                 </span>
                 <span className="opacity-50">·</span>
                 <span>{effortLabel(effort)}</span>
@@ -704,6 +753,10 @@ export function AiPlayground({ initialConfig, onGoToSetup }: AiPlaygroundProps) 
           onAttachKbDoc={attachKbDoc}
           selectedProvider={selectedProvider}
           selectedModel={selectedModel}
+          selectedModelLabel={
+            resolveModelMeta(selectedProvider, selectedModel)?.label ??
+            getModelDisplayLabel(selectedProvider, selectedModel)
+          }
           effort={effort}
           expandedModelKey={expandedModelKey}
           onToggleExpandModel={(modelKey) =>
@@ -717,6 +770,8 @@ export function AiPlayground({ initialConfig, onGoToSetup }: AiPlaygroundProps) 
             setOpenPopover(null)
           }}
           modelGroups={modelGroups}
+          refreshingModels={refreshingModels}
+          onRefreshModels={() => void handleRefreshModels()}
           effortLabel={effortLabel}
           effortDesc={effortDesc}
           activeEffortDotClass={activeEffortMeta.dotClass}
@@ -725,7 +780,10 @@ export function AiPlayground({ initialConfig, onGoToSetup }: AiPlaygroundProps) 
           promptTokens={promptTokens}
           completionTokens={completionTokens}
           contextTokens={contextTokens}
-          contextLimit={getModelContextLimit(selectedProvider, selectedModel)}
+          contextLimit={
+            resolveModelMeta(selectedProvider, selectedModel)?.contextLimit ??
+            getModelContextLimit(selectedProvider, selectedModel)
+          }
         />
       </div>
     </div>

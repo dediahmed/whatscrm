@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  RefreshCw,
   Settings2,
 } from 'lucide-react'
 import { useTranslations } from 'next-intl'
@@ -21,11 +22,14 @@ interface ModelEffortPopoverProps {
   hasConnectedProviders: boolean
   selectedProvider: AiProvider
   selectedModel: string
+  selectedModelLabel?: string
   effort: AiEffort
   expandedModelKey: string | null
   onToggleExpandModel: (modelKey: string) => void
   onSelectModel: (provider: AiProvider, modelId: string, nextEffort?: AiEffort) => void
   modelGroups: ModelGroupOption[]
+  refreshingModels?: boolean
+  onRefreshModels?: () => void
   effortLabel: (id: AiEffort) => string
   effortDesc: (id: AiEffort) => string
   activeEffortDotClass: string
@@ -39,11 +43,14 @@ export function ModelEffortPopover({
   hasConnectedProviders,
   selectedProvider,
   selectedModel,
+  selectedModelLabel,
   effort,
   expandedModelKey,
   onToggleExpandModel,
   onSelectModel,
   modelGroups,
+  refreshingModels = false,
+  onRefreshModels,
   effortLabel,
   effortDesc,
   activeEffortDotClass,
@@ -63,7 +70,7 @@ export function ModelEffortPopover({
         <ChevronUp className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <span className="truncate">
           {hasConnectedProviders
-            ? getModelDisplayLabel(selectedProvider, selectedModel)
+            ? selectedModelLabel ?? getModelDisplayLabel(selectedProvider, selectedModel)
             : t('noModelSelected')}
         </span>
         <span className="shrink-0 opacity-40">·</span>
@@ -81,9 +88,22 @@ export function ModelEffortPopover({
             <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               {t('modelAndEffortHeading')}
             </span>
-            <span className="text-xs text-muted-foreground">
-              {t('expandArrowHint')}
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-muted-foreground">
+                {t('expandArrowHint')}
+              </span>
+              {onRefreshModels && (
+                <button
+                  type="button"
+                  onClick={onRefreshModels}
+                  disabled={refreshingModels}
+                  aria-label="Refresh models"
+                  className="flex h-5 w-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
+                >
+                  <RefreshCw className={`h-3 w-3 ${refreshingModels ? 'animate-spin' : ''}`} />
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="space-y-2">

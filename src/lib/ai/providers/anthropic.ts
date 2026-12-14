@@ -37,7 +37,10 @@ function normalizeForAnthropic(messages: ChatMessage[]): ChatMessage[] {
   return merged
 }
 
-const THINKING_MODEL_RE = /^claude-(opus-4|sonnet-4|3-7-sonnet)/i
+const ADAPTIVE_THINKING_MODEL_RE =
+  /^claude-(?:(?:opus|sonnet|haiku)-4-(?:[6-9]|\d{2,})|(?:opus|sonnet|haiku|fable|mythos)-[5-9])/i
+const LEGACY_THINKING_MODEL_RE =
+  /^claude-(?:3-7-sonnet|(?:opus|sonnet)-4(?:$|-[0-5]\b|-\d{8}))/i
 
 function toAnthropicContent(m: ChatMessage): string | Array<Record<string, unknown>> {
   const attachments = m.attachments ?? []
@@ -88,6 +91,7 @@ export async function generateAnthropic(args: ProviderArgs): Promise<ProviderRes
     content: toAnthropicContent(m),
   }))
 
+  const trimmedModel = model.trim()
   const maxTokens =
     effort === 'high' ? 4096 : effort === 'medium' ? 2048 : MAX_OUTPUT_TOKENS
   const payload: Record<string, unknown> = {
@@ -97,7 +101,15 @@ export async function generateAnthropic(args: ProviderArgs): Promise<ProviderRes
     messages: normalizedMessages,
   }
 
-  if (effort && effort !== 'low' && THINKING_MODEL_RE.test(model.trim())) {
+  if (ADAPTIVE_THINKING_MODEL_RE.test(trimmedModel)) {
+    if (effort === 'medium' || effort === 'high') {
+      payload.thinking = { type: 'adaptive' }
+      payload.output_config = { effort }
+      payload.max_tokens = effort === 'high' ? 8192 : 4096
+    } else if (effort === 'low') {
+      payload.output_config = { effort: 'low' }
+    }
+  } else if (effort && effort !== 'low' && LEGACY_THINKING_MODEL_RE.test(trimmedModel)) {
     const budget = effort === 'high' ? 3072 : 1024
     payload.thinking = { type: 'enabled', budget_tokens: budget }
     payload.max_tokens = budget + 1536

@@ -462,6 +462,72 @@ describe('multimodal attachments & effort payloads', () => {
     }
   })
 
+  it('uses adaptive thinking and output_config for claude-opus-5-5 without budget_tokens', async () => {
+    const origFetch = globalThis.fetch
+    let capturedBody: Record<string, unknown> | null = null
+    globalThis.fetch = (async (_url: unknown, init?: { body?: string }) => {
+      capturedBody = JSON.parse(init?.body ?? '{}') as Record<string, unknown>
+      return new Response(
+        JSON.stringify({
+          content: [{ type: 'text', text: 'Opus 5.5 reply.' }],
+          usage: { input_tokens: 90, output_tokens: 25 },
+        }),
+        { status: 200 },
+      )
+    }) as typeof fetch
+
+    try {
+      const res = await generateReply({
+        config: config({ provider: 'anthropic', model: 'claude-opus-5-5' }),
+        systemPrompt: 'Workspace assistant',
+        effort: 'high',
+        messages: [{ role: 'user', content: 'Analyze pipeline bottleneck.' }],
+      })
+
+      expect(res.text).toBe('Opus 5.5 reply.')
+      expect(capturedBody).toMatchObject({
+        model: 'claude-opus-5-5',
+        thinking: { type: 'adaptive' },
+        output_config: { effort: 'high' },
+      })
+      expect((capturedBody as unknown as { thinking?: { budget_tokens?: unknown } }).thinking?.budget_tokens).toBeUndefined()
+      expect((capturedBody as unknown as { max_tokens: number }).max_tokens).toBeGreaterThanOrEqual(4096)
+    } finally {
+      globalThis.fetch = origFetch
+    }
+  })
+
+  it('keeps manual budget_tokens for legacy claude-sonnet-4-5-20250929', async () => {
+    const origFetch = globalThis.fetch
+    let capturedBody: Record<string, unknown> | null = null
+    globalThis.fetch = (async (_url: unknown, init?: { body?: string }) => {
+      capturedBody = JSON.parse(init?.body ?? '{}') as Record<string, unknown>
+      return new Response(
+        JSON.stringify({
+          content: [{ type: 'text', text: 'Legacy reply.' }],
+          usage: { input_tokens: 50, output_tokens: 15 },
+        }),
+        { status: 200 },
+      )
+    }) as typeof fetch
+
+    try {
+      await generateReply({
+        config: config({ provider: 'anthropic', model: 'claude-sonnet-4-5-20250929' }),
+        systemPrompt: 'Workspace assistant',
+        effort: 'medium',
+        messages: [{ role: 'user', content: 'Summarize chat.' }],
+      })
+
+      expect(capturedBody).toMatchObject({
+        model: 'claude-sonnet-4-5-20250929',
+        thinking: { type: 'enabled', budget_tokens: 1024 },
+      })
+    } finally {
+      globalThis.fetch = origFetch
+    }
+  })
+
   it('sends Google Gemini inlineData for audio + image and thinkingConfig for effort', async () => {
     const origFetch = globalThis.fetch
     let capturedBody: Record<string, unknown> | null = null

@@ -51,11 +51,14 @@ interface PlaygroundComposerProps {
   onAttachKbDoc: (doc: KnowledgeDocOption) => void
   selectedProvider: AiProvider
   selectedModel: string
+  selectedModelLabel?: string
   effort: AiEffort
   expandedModelKey: string | null
   onToggleExpandModel: (modelKey: string) => void
   onSelectModel: (provider: AiProvider, modelId: string, nextEffort?: AiEffort) => void
   modelGroups: ModelGroupOption[]
+  refreshingModels?: boolean
+  onRefreshModels?: () => void
   effortLabel: (id: AiEffort) => string
   effortDesc: (id: AiEffort) => string
   activeEffortDotClass: string
@@ -96,11 +99,14 @@ export function PlaygroundComposer({
   onAttachKbDoc,
   selectedProvider,
   selectedModel,
+  selectedModelLabel,
   effort,
   expandedModelKey,
   onToggleExpandModel,
   onSelectModel,
   modelGroups,
+  refreshingModels,
+  onRefreshModels,
   effortLabel,
   effortDesc,
   activeEffortDotClass,
@@ -309,11 +315,14 @@ export function PlaygroundComposer({
                 hasConnectedProviders={hasConnectedProviders}
                 selectedProvider={selectedProvider}
                 selectedModel={selectedModel}
+                selectedModelLabel={selectedModelLabel}
                 effort={effort}
                 expandedModelKey={expandedModelKey}
                 onToggleExpandModel={onToggleExpandModel}
                 onSelectModel={onSelectModel}
                 modelGroups={modelGroups}
+                refreshingModels={refreshingModels}
+                onRefreshModels={onRefreshModels}
                 effortLabel={effortLabel}
                 effortDesc={effortDesc}
                 activeEffortDotClass={activeEffortDotClass}
