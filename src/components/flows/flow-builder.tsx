@@ -51,6 +51,7 @@ import { type ValidationIssue } from '@/lib/flows/validate';
 import {
   NODE_META,
   NodeIconChip,
+  flowNodeLabel,
   groupNodeTypesByCategory,
   nodeColors,
   slugify,
@@ -437,7 +438,7 @@ function NodeCard({
               className="truncate text-[11px] font-semibold tracking-wider uppercase"
               style={{ color: c.text }}
             >
-              {t(`nodes.${node.node_type}.label`)}
+              {flowNodeLabel(t, node.node_type)}
             </span>
             <code className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[10px]">
               {node.node_key}
@@ -586,6 +587,7 @@ function AddNodeButton({ onAdd, t }: { onAdd: (type: NodeType) => void; t: Retur
     'send_list',
     'send_message',
     'send_media',
+    'send_voice',
     'collect_input',
     'condition',
     'set_tag',
@@ -618,7 +620,7 @@ function AddNodeButton({ onAdd, t }: { onAdd: (type: NodeType) => void; t: Retur
                 return (
                   <DropdownMenuItem key={t_type} onClick={() => onAdd(t_type)}>
                     <meta.icon className={cn('h-3.5 w-3.5', meta.color)} />
-                    {t(`nodes.${t_type}.label`)}
+                    {flowNodeLabel(t, t_type)}
                   </DropdownMenuItem>
                 );
               })}

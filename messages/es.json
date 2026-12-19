@@ -118,7 +118,9 @@
         "automationTriggered": "Automatización \"{name}\" activada para {who}",
         "unknown": "Desconocido",
         "aContact": "un contacto",
-        "automationFallback": "Automatización"
+        "automationFallback": "Automatización",
+        "newVoiceMessage": "Nota de voz de {who}",
+        "newVoiceTranscript": "Nota de voz de {who}: \"{transcript}\""
       }
     },
     "emptyState": {
@@ -246,7 +248,8 @@
         "windowLeft": "Quedan {time} para responder gratis",
         "handedOff": "Derivada por la IA",
         "assigned": "Asignada",
-        "unassigned": "Sin asignar"
+        "unassigned": "Sin asignar",
+        "voiceNote": "Nota de voz"
       },
       "pipeline": {
         "title": "Pipeline",
@@ -278,7 +281,8 @@
           "online": "Conectado",
           "away": "Ausente",
           "offline": "Desconectado"
-        }
+        },
+        "voiceCount": "{count} voz"
       },
       "campaigns": {
         "title": "Campañas y automatizaciones",
@@ -456,7 +460,11 @@
         "document": "documento",
         "audio": "audio"
       },
-      "uploadFailed": "Falló la carga."
+      "uploadFailed": "Falló la carga.",
+      "generateVoiceNote": "Generar nota de voz",
+      "voiceTextRequired": "Escribe un mensaje primero para generar una nota de voz.",
+      "voiceGenerateFailed": "No se pudo generar la nota de voz.",
+      "voiceTranscript": "Transcripción"
     },
     "bubble": {
       "photo": "Foto",
@@ -1290,7 +1298,8 @@
         "wait": "Esperar",
         "condition": "Condición (Si/Si no)",
         "send_webhook": "Enviar webhook",
-        "close_conversation": "Cerrar conversación"
+        "close_conversation": "Cerrar conversación",
+        "send_voice": "Enviar nota de voz"
       },
       "triggers": {
         "new_message_received": {
@@ -1328,6 +1337,14 @@
         "order_received": {
           "label": "Pedido de WhatsApp recibido",
           "hint": "Cuando un cliente envía un carrito de compras desde tu catálogo"
+        },
+        "deal_stage_changed": {
+          "label": "Cambio de etapa del trato",
+          "hint": "Se dispara cuando un trato pasa a una etapa seleccionada del embudo."
+        },
+        "deal_status_changed": {
+          "label": "Cambio de estado del trato",
+          "hint": "Se dispara cuando un trato se marca como Ganado o Perdido."
         }
       },
       "trigger": "Disparador",
@@ -1444,7 +1461,20 @@
         "matchExact": "Exacta",
         "waitForReply": "Esperar respuesta antes de continuar",
         "waitForReplyHint": "Se detiene aquí hasta que el cliente toque un botón o responda (hasta 24 h). Los pasos siguientes, incluido Si/Si no sobre el contenido del mensaje, usan esa respuesta.",
-        "closeConversationHint": "Cambia el estado de la conversación a \"cerrada\". No requiere configuración."
+        "closeConversationHint": "Cambia el estado de la conversación a \"cerrada\". No requiere configuración.",
+        "voiceScript": "Guion de voz",
+        "voiceNotConfigured": "La voz de ElevenLabs aún no está configurada en Ajustes.",
+        "voiceLabel": "Voz",
+        "modelLabel": "Modelo",
+        "voiceDefault": "Predeterminado del espacio",
+        "voicePreview": "Vista previa de audio",
+        "previewButton": "Previsualizar",
+        "voiceFallback": "Enviar mensaje de texto como respaldo si falla la síntesis de voz",
+        "toStageLabel": "A la etapa",
+        "fromStageLabel": "Desde la etapa (opcional)",
+        "anyStage": "Cualquier etapa",
+        "anyPipeline": "Cualquier embudo",
+        "dealStatusLabel": "Nuevo estado"
       },
       "preview": {
         "noText": "sin texto aún",
@@ -1612,7 +1642,17 @@
         "uploadFailed": "Error al subir.",
         "fileTooLarge": "El archivo pesa {size} MB; el límite es 16 MB.",
         "defaultOptionTitle": "Opción",
-        "optionN": "Opción {n}"
+        "optionN": "Opción {n}",
+        "voiceScriptLabel": "Guion de voz",
+        "voiceVarsHint": "Admite {{contact.name}}, {{contact.phone}} y {{vars.*}}.",
+        "voiceNotConfigured": "La voz de ElevenLabs aún no está configurada en Ajustes.",
+        "voicePickerLabel": "Voz",
+        "voiceModelLabel": "Modelo",
+        "voiceWorkspaceDefault": "Predeterminado del espacio",
+        "voicePreviewTitle": "Vista previa de audio",
+        "voicePreviewButton": "Previsualizar",
+        "voicePreviewEmpty": "Ingresa el texto del guion de voz para previsualizar.",
+        "voiceFallbackLabel": "Enviar mensaje de texto como respaldo si falla la síntesis de voz"
       },
       "categories": {
         "messaging": "Mensajería",
@@ -1659,6 +1699,10 @@
         "end": {
           "label": "Fin",
           "blurb": "Termina el flujo"
+        },
+        "send_voice": {
+          "label": "Enviar voz",
+          "blurb": "Sintetiza y envía una nota de voz de WhatsApp"
         }
       }
     },
@@ -2432,6 +2476,63 @@
       "textPlaceholder": "El texto del mensaje que se insertará",
       "cancel": "Cancelar",
       "save": "Guardar"
+    },
+    "aiVoice": {
+      "title": "Voz y audio (ElevenLabs v4)",
+      "description": "Sintetiza notas de voz naturales de WhatsApp con ElevenLabs v4 y transcribe los mensajes de voz entrantes de clientes con Scribe.",
+      "statusActive": "Activo",
+      "statusPaused": "En pausa",
+      "apiKey": "Clave API de ElevenLabs",
+      "testConnection": "Probar conexión",
+      "apiKeyHint": "Cifrada con AES-256-GCM usando la clave de tu cuenta y nunca se devuelve al navegador.",
+      "quotaUsed": "{used} / {limit} caracteres usados",
+      "quotaResets": "Se restablece el {date}",
+      "enableVoice": "Activar voz de ElevenLabs",
+      "enableVoiceDesc": "Permite que los agentes, el editor de la bandeja, los flujos y la respuesta automática generen notas de voz nativas de WhatsApp.",
+      "model": "Modelo de voz",
+      "refreshCatalog": "Actualizar",
+      "modelHint": "Se recomienda Eleven v4 Turbo para respuestas automáticas rápidas en WhatsApp.",
+      "selectedVoice": "Voz predeterminada",
+      "voicePlaceholder": "Elige una voz abajo o pega un voice_id",
+      "playVoiceSample": "Reproducir muestra de voz",
+      "voiceCatalog": "Biblioteca de voces",
+      "searchVoices": "Buscar voces por nombre o acento...",
+      "noVoicesLoaded": "Prueba la conexión o actualiza el catálogo con una clave API válida para explorar tus voces de ElevenLabs.",
+      "noVoicesMatch": "Ninguna voz coincide con tu búsqueda.",
+      "voiceSettings": "Ajuste de locución",
+      "stability": "Estabilidad",
+      "similarityBoost": "Similitud",
+      "style": "Exageración de estilo",
+      "speed": "Velocidad",
+      "speakerBoost": "Realce de voz",
+      "maxChars": "Máximo de caracteres por respuesta",
+      "autoReplyMode": "Modo de voz de respuesta automática con IA",
+      "modeOff": "Desactivado — solo respuestas de texto",
+      "modeMirror": "Reflejar al cliente — responder con voz cuando el cliente envíe una nota de voz",
+      "modeVoiceOnly": "Solo voz — responder siempre con notas de voz",
+      "modeVoiceAndText": "Voz + texto — enviar una nota de voz y una transcripción de texto limpia",
+      "audioTags": "Etiquetas de entrega de audio de ElevenLabs v4",
+      "audioTagsDesc": "Permite indicaciones expresivas como [warm] o [cheerful] en la generación hablada (se eliminan automáticamente de las transcripciones de texto).",
+      "transcribeInbound": "Transcribir notas de voz entrantes (Scribe)",
+      "transcribeInboundDesc": "Transcribe automáticamente los mensajes de voz entrantes de clientes en WhatsApp para que los agentes y la respuesta automática de IA puedan leerlos.",
+      "testVoice": "Probar vista previa de voz",
+      "playPreview": "Probar voz",
+      "remove": "Eliminar configuración de voz",
+      "save": "Guardar ajustes de voz",
+      "loadFailed": "Error al cargar la configuración de voz",
+      "catalogFailed": "Error al cargar el catálogo de ElevenLabs",
+      "sampleFailed": "Error al reproducir la muestra de voz",
+      "missingApiKey": "Ingresa primero una clave API de ElevenLabs",
+      "testFailed": "Falló la prueba de conexión con ElevenLabs",
+      "testSuccess": "Conectado a ElevenLabs",
+      "previewTextRequired": "Ingresa un texto de ejemplo para la vista previa",
+      "saveKeyBeforePreview": "Guarda primero tu clave API de ElevenLabs para previsualizar el audio",
+      "missingVoice": "Selecciona una voz de ElevenLabs",
+      "previewFailed": "Error al generar la vista previa de voz",
+      "saveFailed": "Error al guardar los ajustes de voz",
+      "saveSuccess": "Ajustes de voz guardados",
+      "removeFailed": "Error al eliminar la configuración de voz",
+      "removeSuccess": "Configuración de voz eliminada"
     }
   },
   "SignupPage": {
@@ -2678,7 +2779,10 @@
       "tokensReadout": "Tokens: {total} · {prompt} ent / {completion} sal",
       "toolTraceSummary": "{count, plural, =1 {1 consulta CRM (PII enmascarada)} other {# consultas CRM (PII enmascarada)}}",
       "uploadFilesHint": "Imágenes, PDF, CSV, Texto, Audio (máx. 5 MB)",
-      "uploadFilesLabel": "Subir archivos o multimedia"
+      "uploadFilesLabel": "Subir archivos o multimedia",
+      "listen": "Escuchar",
+      "stopListening": "Detener",
+      "listenFailed": "Error al sintetizar la vista previa de voz"
     },
     "usage": {
       "title": "Uso de tokens",
@@ -2695,7 +2799,21 @@
       "tokensPerDay": "Tokens por día",
       "byModel": "Por modelo",
       "modelCalls": "{tokens} tok · {count, plural, =1 {# llamada} other {# llamadas}}",
-      "partialWindow": "Se muestra una ventana parcial: el uso es tan alto que aquí solo se resumen los registros más recientes."
+      "partialWindow": "Se muestra una ventana parcial: el uso es tan alto que aquí solo se resumen los registros más recientes.",
+      "voiceTitle": "Uso de voz (ElevenLabs)",
+      "voiceDescription": "Síntesis de caracteres, voz a texto con Scribe y consumo de cuota de ElevenLabs.",
+      "voiceQuotaLabel": "Cuota mensual de caracteres",
+      "voiceQuotaResets": "Se restablece el {date}",
+      "voiceEmpty": "No hay actividad de síntesis ni transcripción de voz en los últimos {days} días.",
+      "voiceCharsStat": "Caracteres sintetizados",
+      "voiceCallsStat": "Llamadas de voz y STT",
+      "voiceSttStat": "Audio STT de Scribe",
+      "voiceLatencyStat": "Latencia prom.",
+      "voiceFallbacksErrors": "{fallbacks} alternativa · {errors} fallidas",
+      "voiceCharsPerDay": "Caracteres sintetizados por día",
+      "voiceCharacters": "Caracteres",
+      "voiceBySource": "Por origen",
+      "voiceByModel": "Por modelo"
     }
   },
   "Interactive": {
@@ -2810,6 +2928,14 @@
       "name": "Recordatorio de seguimiento",
       "description": "Envía un recordatorio si un contacto no ha respondido en 24 horas.",
       "text": "Solo para dar seguimiento: ¿tienes alguna otra pregunta? ¡Con gusto te ayudamos!"
+    },
+    "vip_voice_welcome": {
+      "name": "Bienvenida de voz VIP",
+      "description": "Saluda a los clientes nuevos con una nota de voz personalizada con IA en su primer mensaje."
+    },
+    "order_voice_thank_you": {
+      "name": "Agradecimiento de voz por pedido",
+      "description": "Envía una cálida confirmación por voz cada vez que un cliente realice un pedido del catálogo de WhatsApp."
     }
   },
   "StarterFlows": {
@@ -2989,7 +3115,11 @@
       "setTagNeedsTag": "El nodo Etiquetar contacto necesita una etiqueta para aplicar.",
       "setTagNeedsNext": "El nodo Etiquetar contacto debe apuntar a un nodo siguiente.",
       "setTagMissingNext": "El nodo Etiquetar contacto apunta a un nodo inexistente: \"{key}\".",
-      "unknownNodeType": "Tipo de nodo desconocido: \"{type}\"."
+      "unknownNodeType": "Tipo de nodo desconocido: \"{type}\".",
+      "sendVoiceNeedsText": "Se requiere el texto del guion de voz",
+      "sendVoiceTextTooLong": "El guion de voz debe tener {max} caracteres o menos",
+      "sendVoiceNeedsNext": "send_voice necesita un nodo siguiente",
+      "sendVoiceMissingNext": "next_node_key hace referencia a un nodo desconocido \"{key}\""
     },
     "automations": {
       "needsStep": "las automatizaciones activas necesitan al menos un paso",
@@ -3017,7 +3147,11 @@
       "matchTypeInvalid": "el tipo de coincidencia debe ser \"exact\", \"contains\" o \"word\"",
       "scheduleRequired": "la programación es obligatoria",
       "replyIdRequired": "se requiere al menos un ID de respuesta",
-      "replyIdsEmpty": "los IDs de respuesta no pueden estar vacíos"
+      "replyIdsEmpty": "los IDs de respuesta no pueden estar vacíos",
+      "voiceTextRequired": "Se requiere el texto del guion de voz",
+      "voiceTextTooLong": "El guion de voz debe tener {max} caracteres o menos",
+      "voiceAfter24hWarning": "Las notas de voz enviadas después de una espera de 24 h+ se omitirán si la ventana de 24 h del cliente ha expirado",
+      "dealStatusInvalid": "El estado del trato debe ser \"won\" o \"lost\""
     },
     "templates": {
       "nameRequired": "El nombre de la plantilla es obligatorio.",

@@ -223,16 +223,32 @@ function MessageContent({
         </div>
       );
 
-    case "audio":
+    case "audio": {
+      const transcript = message.content_text?.trim();
       return (
         <div>
           {message.media_url ? (
-            <MediaAudioBubble message={message} t={t} />
+            <MediaAudioBubble message={message} isAgent={isAgent} t={t} />
           ) : (
-            <MediaUnavailable label={t("audio")} t={t} />
+            <>
+              <MediaUnavailable label={t("audio")} t={t} />
+              {transcript && (
+                <p
+                  className={cn(
+                    "mt-1.5 max-w-72 whitespace-pre-wrap break-words text-xs leading-relaxed",
+                    isAgent
+                      ? "text-primary-foreground/80"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {transcript}
+                </p>
+              )}
+            </>
           )}
         </div>
       );
+    }
 
     case "document":
       if (!message.media_url) {

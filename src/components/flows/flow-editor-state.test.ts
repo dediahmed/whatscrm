@@ -91,6 +91,7 @@ describe("defaultConfigFor", () => {
     "send_buttons",
     "send_list",
     "send_media",
+    "send_voice",
     "collect_input",
     "condition",
     "set_tag",

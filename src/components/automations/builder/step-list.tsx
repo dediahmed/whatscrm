@@ -29,9 +29,14 @@ import type { AutomationStepType } from "@/types"
 import { ADDABLE_STEPS, STEP_META, previewFor } from "./step-meta"
 import { StepEditor } from "./step-editor"
 
-// ------------------------------------------------------------
-// Step list + card + connectors
-// ------------------------------------------------------------
+const STEP_LABEL_FALLBACK: Record<string, string> = {
+  send_voice: "Send Voice Note",
+}
+
+function stepLabel(t: ReturnType<typeof useTranslations>, key: string): string {
+  const path = `steps.${key}`
+  return t.has?.(path) ? t(path) : (STEP_LABEL_FALLBACK[key] ?? key)
+}
 
 interface StepListProps {
   steps: BuilderStep[]
@@ -133,7 +138,7 @@ function StepRenderer({
               <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
                 {isCondition ? t("kindCondition") : step.step_type === "wait" ? t("kindWait") : t("kindAction")}
               </div>
-              <div className="truncate text-sm font-medium text-foreground">{t(`steps.${meta.label}`)}</div>
+              <div className="truncate text-sm font-medium text-foreground">{stepLabel(t, meta.label)}</div>
               <div className="truncate text-[11px] text-muted-foreground">{previewFor(step, t)}</div>
             </div>
             <ChevronDown
@@ -273,7 +278,7 @@ function AddButton({ onPick }: { onPick: (t: AutomationStepType) => void }) {
             return (
               <DropdownMenuItem key={tp} onClick={() => onPick(tp)}>
                 <Icon className="h-4 w-4" />
-                {t(`steps.${STEP_META[tp].label}`)}
+                {stepLabel(t, STEP_META[tp].label)}
               </DropdownMenuItem>
             )
           })}

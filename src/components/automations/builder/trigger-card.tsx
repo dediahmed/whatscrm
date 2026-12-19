@@ -11,7 +11,40 @@ import type {
   KeywordMatchTriggerConfig,
 } from "@/types"
 import { TRIGGER_OPTIONS } from "./step-meta"
-import { SELECT_CLASS, TagSelect } from "./builder-resources"
+import {
+  DealPipelineFields,
+  FieldBlock,
+  SELECT_CLASS,
+  TagSelect,
+  useResources,
+} from "./builder-resources"
+
+const TRIGGER_FALLBACK: Record<string, { label: string; hint: string }> = {
+  deal_stage_changed: {
+    label: "Deal stage changed",
+    hint: "Fires when a deal moves into a selected pipeline stage.",
+  },
+  deal_status_changed: {
+    label: "Deal status changed",
+    hint: "Fires when a deal is marked Won or Lost.",
+  },
+}
+
+function triggerLabel(
+  t: ReturnType<typeof useTranslations>,
+  type: AutomationTriggerType,
+): string {
+  const key = `triggers.${type}.label`
+  return t.has?.(key) ? t(key) : (TRIGGER_FALLBACK[type]?.label ?? type)
+}
+
+function triggerHint(
+  t: ReturnType<typeof useTranslations>,
+  type: AutomationTriggerType,
+): string {
+  const key = `triggers.${type}.hint`
+  return t.has?.(key) ? t(key) : (TRIGGER_FALLBACK[type]?.hint ?? "")
+}
 
 // ------------------------------------------------------------
 // Trigger card
@@ -47,7 +80,7 @@ export function TriggerCard({
           <div className="min-w-0 flex-1">
             <div className="text-[11px] uppercase tracking-wide text-blue-300">{t("trigger")}</div>
             <div className="truncate text-sm font-medium text-foreground">
-              {t(`triggers.${type}.label`)}
+              {triggerLabel(t, type)}
             </div>
           </div>
           <ChevronDown
@@ -67,12 +100,12 @@ export function TriggerCard({
               >
                 {TRIGGER_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
-                    {t(`triggers.${o.value}.label`)}
+                    {triggerLabel(t, o.value)}
                   </option>
                 ))}
               </select>
               <p className="mt-1 text-[11px] text-muted-foreground">
-                {t(`triggers.${type}.hint`)}
+                {triggerHint(t, type)}
               </p>
             </div>
             {type === "keyword_match" && (
@@ -114,6 +147,12 @@ export function TriggerCard({
                   {t("scheduleHint")}
                 </p>
               </div>
+            )}
+            {type === "deal_stage_changed" && (
+              <DealStageChangedConfig config={config} onChange={onConfigChange} t={t} />
+            )}
+            {type === "deal_status_changed" && (
+              <DealStatusChangedConfig config={config} onChange={onConfigChange} t={t} />
             )}
           </div>
         )}
@@ -254,6 +293,129 @@ function InteractiveReplyConfig({
         className="bg-muted font-mono text-foreground"
       />
       <p className="mt-1 text-[11px] text-muted-foreground">{t("replyIdsHelp")}</p>
+    </div>
+  )
+}
+
+function DealStageChangedConfig({
+  config,
+  onChange,
+  t,
+}: {
+  config: Record<string, unknown>
+  onChange: (c: Record<string, unknown>) => void
+  t: ReturnType<typeof useTranslations>
+}) {
+  const { stages } = useResources()
+  const pipelineId = (config.pipeline_id as string) ?? ""
+  const toStageId = (config.to_stage_id as string) ?? ""
+  const fromStageId = (config.from_stage_id as string) ?? ""
+  const pipelineStages = stages.filter((s) => s.pipeline_id === pipelineId)
+
+  return (
+    <div className="space-y-2">
+      <DealPipelineFields
+        pipelineId={pipelineId}
+        stageId={toStageId}
+        stageLabel={t.has?.("config.toStageLabel") ? t("config.toStageLabel") : "To stage"}
+        onChange={(patch) =>
+          onChange({
+            ...config,
+            pipeline_id: patch.pipeline_id,
+            to_stage_id: patch.stage_id,
+            ...(patch.pipeline_id !== pipelineId ? { from_stage_id: "" } : {}),
+          })
+        }
+        t={t}
+      />
+      {pipelineStages.length > 0 && (
+        <FieldBlock
+          label={
+            t.has?.("config.fromStageLabel")
+              ? t("config.fromStageLabel")
+              : "From stage (optional)"
+          }
+        >
+          <select
+            value={fromStageId}
+            onChange={(e) =>
+              onChange({
+                ...config,
+                from_stage_id: e.target.value || undefined,
+              })
+            }
+            className={SELECT_CLASS}
+          >
+            <option value="">
+              {t.has?.("config.anyStage") ? t("config.anyStage") : "Any stage"}
+            </option>
+            {pipelineStages.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </FieldBlock>
+      )}
+    </div>
+  )
+}
+
+function DealStatusChangedConfig({
+  config,
+  onChange,
+  t,
+}: {
+  config: Record<string, unknown>
+  onChange: (c: Record<string, unknown>) => void
+  t: ReturnType<typeof useTranslations>
+}) {
+  const { pipelines } = useResources()
+  const pipelineId = (config.pipeline_id as string) ?? ""
+  const status = (config.status as string) ?? "won"
+
+  useEffect(() => {
+    if (config?.status == null) {
+      onChange({ ...config, status: "won" })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  return (
+    <div className="space-y-2">
+      {pipelines.length > 0 && (
+        <FieldBlock label={t("pipelines.pipelineLabel")}>
+          <select
+            value={pipelineId}
+            onChange={(e) =>
+              onChange({
+                ...config,
+                pipeline_id: e.target.value || undefined,
+              })
+            }
+            className={SELECT_CLASS}
+          >
+            <option value="">
+              {t.has?.("config.anyPipeline") ? t("config.anyPipeline") : "Any pipeline"}
+            </option>
+            {pipelines.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </FieldBlock>
+      )}
+      <FieldBlock label={t.has?.("config.dealStatusLabel") ? t("config.dealStatusLabel") : "New status"}>
+        <select
+          value={status}
+          onChange={(e) => onChange({ ...config, status: e.target.value as "won" | "lost" })}
+          className={SELECT_CLASS}
+        >
+          <option value="won">Won</option>
+          <option value="lost">Lost</option>
+        </select>
+      </FieldBlock>
     </div>
   )
 }

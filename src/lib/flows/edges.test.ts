@@ -305,6 +305,9 @@ describe("outgoingSlots", () => {
       each({ node_key: "x", node_type: "send_media", config: {} }),
     ).toEqual(["next"]);
     expect(
+      each({ node_key: "x", node_type: "send_voice", config: {} }),
+    ).toEqual(["next"]);
+    expect(
       each({ node_key: "x", node_type: "collect_input", config: {} }),
     ).toEqual(["next"]);
     expect(each({ node_key: "x", node_type: "set_tag", config: {} })).toEqual([

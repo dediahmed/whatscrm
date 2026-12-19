@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({
   rows: [] as Record<string, unknown>[],
+  voiceRows: [] as Record<string, unknown>[],
   since: null as string | null,
   ranges: [] as [number, number][],
 }))
@@ -21,19 +22,24 @@ vi.mock('@/lib/auth/account', () => ({
     userId: 'user-1',
     role: 'admin',
     supabase: {
-      from: () => {
+      from: (table: string) => {
+        const sourceRows = table === 'ai_voice_usage_log' ? h.voiceRows : h.rows
         const chain = {
           select: () => chain,
           eq: () => chain,
           gte: (_col: string, value: string) => {
-            h.since = value
+            if (table === 'ai_usage_log') {
+              h.since = value
+            }
             return chain
           },
           order: () => chain,
           range: async (from: number, to: number) => {
-            h.ranges.push([from, to])
+            if (table === 'ai_usage_log') {
+              h.ranges.push([from, to])
+            }
             const end = Math.min(to + 1, from + 1000)
-            return { data: h.rows.slice(from, end), error: null }
+            return { data: sourceRows.slice(from, end), error: null }
           },
         }
         return chain
@@ -50,6 +56,19 @@ type UsageBody = {
   time_zone: string
   totals: { calls: number; total_tokens: number }
   daily: { date: string; tokens: number; calls: number }[]
+  voice: {
+    totals: {
+      calls: number
+      characters: number
+      stt_seconds: number
+      errors: number
+      fallbacks: number
+      avg_latency_ms: number
+    }
+    by_source: { source: string; calls: number; characters: number; stt_seconds: number }[]
+    by_model: { model: string; calls: number; characters: number; stt_seconds: number }[]
+    daily: { date: string; characters: number; calls: number; stt_seconds: number }[]
+  }
 }
 
 function get(query: string) {
@@ -75,6 +94,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-05-18T12:00:00Z'))
   h.rows = []
+  h.voiceRows = []
   h.since = null
   h.ranges = []
 })
@@ -117,5 +137,59 @@ describe('GET /api/ai/usage', () => {
     const res = await get('days=1')
     expect(res.body.truncated).toBe(true)
     expect(res.body.totals.calls).toBe(10_000)
+  })
+
+  it('aggregates ElevenLabs voice & Scribe STT usage across sources, models, and days', async () => {
+    h.voiceRows = [
+      {
+        created_at: '2026-05-18T08:00:00Z',
+        source: 'auto_reply',
+        model: 'eleven_v4_turbo',
+        characters: 240,
+        audio_seconds: 0,
+        latency_ms: 400,
+        status: 'ok',
+      },
+      {
+        created_at: '2026-05-18T09:00:00Z',
+        source: 'transcribe',
+        model: 'scribe_v1',
+        characters: 0,
+        audio_seconds: 12.5,
+        latency_ms: 200,
+        status: 'ok',
+      },
+      {
+        created_at: '2026-05-17T11:00:00Z',
+        source: 'auto_reply',
+        model: 'eleven_v4_turbo',
+        characters: 100,
+        audio_seconds: 0,
+        latency_ms: 300,
+        status: 'fallback',
+      },
+    ]
+
+    const res = await get('days=2')
+    expect(res.body.voice.totals).toEqual({
+      calls: 3,
+      characters: 340,
+      stt_seconds: 12.5,
+      errors: 0,
+      fallbacks: 1,
+      avg_latency_ms: 300,
+    })
+    expect(res.body.voice.by_source).toEqual([
+      { source: 'auto_reply', calls: 2, characters: 340, stt_seconds: 0 },
+      { source: 'transcribe', calls: 1, characters: 0, stt_seconds: 12.5 },
+    ])
+    expect(res.body.voice.by_model).toEqual([
+      { model: 'eleven_v4_turbo', calls: 2, characters: 340, stt_seconds: 0 },
+      { model: 'scribe_v1', calls: 1, characters: 0, stt_seconds: 12.5 },
+    ])
+    expect(res.body.voice.daily).toEqual([
+      { date: '2026-05-17', characters: 100, calls: 1, stt_seconds: 0 },
+      { date: '2026-05-18', characters: 240, calls: 2, stt_seconds: 12.5 },
+    ])
   })
 })

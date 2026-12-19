@@ -227,22 +227,37 @@ export function MediaVideoBubble({
 
 export function MediaAudioBubble({
   message,
+  isAgent = false,
   t,
 }: {
   message: Message;
+  isAgent?: boolean;
   t: Translator;
 }) {
   const { downloading, download } = useMediaDownload(message, t);
+  const transcript = message.content_text?.trim();
 
   return (
-    <div className="flex items-center gap-2">
-      <audio src={message.media_url} controls className="max-w-60" />
-      <MediaActionButton
-        icon={Download}
-        label={t("download")}
-        onClick={download}
-        busy={downloading}
-      />
+    <div className="w-fit max-w-72">
+      <div className="flex items-center gap-2">
+        <audio src={message.media_url} controls className="max-w-60" />
+        <MediaActionButton
+          icon={Download}
+          label={t("download")}
+          onClick={download}
+          busy={downloading}
+        />
+      </div>
+      {transcript && (
+        <p
+          className={cn(
+            "mt-1.5 whitespace-pre-wrap break-words text-xs leading-relaxed",
+            isAgent ? "text-primary-foreground/80" : "text-muted-foreground",
+          )}
+        >
+          {transcript}
+        </p>
+      )}
     </div>
   );
 }

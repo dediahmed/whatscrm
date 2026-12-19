@@ -10,6 +10,10 @@ import { claimFirstInboundMessage } from '@/lib/conversations/first-inbound'
 import { resumeAwaitingReply, runAutomationsForTrigger } from '@/lib/automations/engine'
 import { dispatchInboundToFlows } from '@/lib/flows/engine'
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply'
+import { ElevenLabsError, transcribeSpeech } from '@/lib/ai/elevenlabs'
+import { loadVoiceConfig } from '@/lib/ai/voice-config'
+import { logVoiceUsage } from '@/lib/ai/voice-usage'
+import { downloadMedia, getMediaUrl } from '@/lib/whatsapp/meta-api'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
 import {
   applyBroadcastRecipientStatus,
@@ -521,6 +525,22 @@ async function processMessage(
     console.error('Error updating conversation:', convError)
   }
 
+  let effectiveContentText = contentText
+  if (contentType === 'audio') {
+    const transcript = await maybeTranscribeInboundAudio({
+      accountId,
+      conversationId: conversation.id,
+      messageRowId: insertedRows[0]!.id,
+      mediaUrl,
+      mediaId: message.audio?.id ?? null,
+      mediaType,
+      accessToken,
+    })
+    if (transcript) {
+      effectiveContentText = transcript
+    }
+  }
+
   // A customer writing again re-opens the thread (issue #409). Kept as a
   // separate conditional statement rather than a `status` field on the
   // update above so the write can be gated on the row's CURRENT status in
@@ -561,12 +581,12 @@ async function processMessage(
         ? {
             kind: 'interactive_reply',
             reply_id: interactiveReplyId,
-            reply_title: contentText ?? '',
+            reply_title: effectiveContentText ?? '',
             meta_message_id: message.id,
           }
         : {
             kind: 'text',
-            text: contentText ?? message.text?.body ?? '',
+            text: effectiveContentText ?? message.text?.body ?? '',
             meta_message_id: message.id,
           },
     isFirstInboundMessage,
@@ -578,7 +598,7 @@ async function processMessage(
   // message all exist before any step — including send_message — runs.
   // Fire-and-forget: a slow or failing automation must not block the
   // webhook's 200 OK response to Meta.
-  const inboundText = contentText ?? message.text?.body ?? ''
+  const inboundText = effectiveContentText ?? message.text?.body ?? ''
 
   // An automation parked at a "wait for reply" Send Buttons / Send List
   // step takes this message as its reply — a tap or typed text — and
@@ -683,11 +703,9 @@ async function processMessage(
     }).catch((err) => console.error('[automations] dispatch failed:', err))
   }
 
-  // AI auto-reply. Runs only for plain-text inbound the deterministic
-  // flow runner did NOT consume (flows win over the LLM), and only when
-  // the account has enabled it. Awaited inside `after()` (same reason as
-  // the webhook dispatch below); `dispatchInboundToAiReply` owns its
-  // eligibility gates + try/catch and never throws.
+  // AI auto-reply. Runs for text or transcribed-audio inbound that the
+  // deterministic flow runner did NOT consume (flows win over the LLM),
+  // and only when the account has enabled it. Awaited inside `after()`.
   if (!contentConsumed && !interactiveReplyId && inboundText.trim()) {
     await dispatchInboundToAiReply({
       accountId,
@@ -697,6 +715,7 @@ async function processMessage(
       // Lets the bot show "typing…" (and mark the message read) while
       // the reply is generated.
       inboundMessageId: message.id,
+      inboundContentType: contentType === 'audio' ? 'audio' : 'text',
     })
   }
 
@@ -712,8 +731,163 @@ async function processMessage(
     contact_id: contactRecord.id,
     whatsapp_message_id: message.id,
     content_type: contentType,
-    text: contentText,
+    text: effectiveContentText,
   })
+}
+
+const MAX_STT_AUDIO_BYTES = 5 * 1024 * 1024
+
+function audioFilenameForMime(mimeType: string | null): string {
+  const clean = (mimeType ?? '').split(';')[0]!.trim().toLowerCase()
+  if (clean.includes('mp4') || clean.includes('aac') || clean.includes('m4a')) {
+    return 'audio.m4a'
+  }
+  if (clean.includes('mpeg') || clean.includes('mp3')) return 'audio.mp3'
+  if (clean.includes('wav')) return 'audio.wav'
+  if (clean.includes('webm')) return 'audio.webm'
+  return 'audio.ogg'
+}
+
+async function downloadInboundAudioBytes(args: {
+  mediaUrl: string | null
+  mediaId: string | null
+  accessToken: string
+}): Promise<Buffer | null> {
+  const { mediaUrl, mediaId, accessToken } = args
+
+  if (mediaUrl && (mediaUrl.startsWith('https://') || mediaUrl.startsWith('http://'))) {
+    try {
+      const res = await fetch(mediaUrl, {
+        signal: AbortSignal.timeout(10_000),
+      })
+      if (res.ok) {
+        const declared = Number(res.headers.get('content-length'))
+        if (Number.isFinite(declared) && declared > MAX_STT_AUDIO_BYTES) {
+          await res.body?.cancel().catch(() => {})
+          return null
+        }
+        const buf = Buffer.from(await res.arrayBuffer())
+        if (buf.byteLength > 0 && buf.byteLength <= MAX_STT_AUDIO_BYTES) {
+          return buf
+        }
+        return null
+      }
+    } catch {
+      // Fall through to Meta downloadMedia fallback if mediaId is present.
+    }
+  }
+
+  if (!mediaId) return null
+  const info = await getMediaUrl({ mediaId, accessToken })
+  if (info.fileSize != null && info.fileSize > MAX_STT_AUDIO_BYTES) {
+    return null
+  }
+  const { buffer } = await downloadMedia({
+    downloadUrl: info.url,
+    accessToken,
+  })
+  if (buffer.byteLength === 0 || buffer.byteLength > MAX_STT_AUDIO_BYTES) {
+    return null
+  }
+  return buffer
+}
+
+async function maybeTranscribeInboundAudio(args: {
+  accountId: string
+  conversationId: string
+  messageRowId: string
+  mediaUrl: string | null
+  mediaId: string | null
+  mediaType: string | null
+  accessToken: string
+}): Promise<string | null> {
+  const db = supabaseAdmin()
+  let voiceConfig
+  try {
+    voiceConfig = await loadVoiceConfig(db, args.accountId)
+  } catch (err) {
+    console.warn(
+      '[webhook] failed to load voice config for inbound STT:',
+      err instanceof Error ? err.message : err,
+    )
+    return null
+  }
+
+  if (!voiceConfig || !voiceConfig.isActive || !voiceConfig.apiKey || !voiceConfig.transcribeInbound) {
+    return null
+  }
+
+  try {
+    const audioBuffer = await downloadInboundAudioBytes({
+      mediaUrl: args.mediaUrl,
+      mediaId: args.mediaId,
+      accessToken: args.accessToken,
+    })
+    if (!audioBuffer) return null
+
+    const stt = await transcribeSpeech({
+      apiKey: voiceConfig.apiKey,
+      audioBuffer,
+      filename: audioFilenameForMime(args.mediaType),
+      modelId: 'scribe_v1',
+    })
+
+    await logVoiceUsage({
+      accountId: args.accountId,
+      conversationId: args.conversationId,
+      source: 'transcribe',
+      model: 'scribe_v1',
+      characters: 0,
+      audioSeconds: stt.audioSeconds,
+      latencyMs: stt.latencyMs,
+      status: 'ok',
+    })
+
+    const transcript = stt.text.trim()
+    if (!transcript) return null
+
+    const { error: msgUpErr } = await db
+      .from('messages')
+      .update({ content_text: transcript })
+      .eq('id', args.messageRowId)
+    if (msgUpErr) {
+      console.error('[webhook] failed to persist audio transcript:', msgUpErr.message)
+    }
+
+    const snippet =
+      transcript.length > 110 ? `${transcript.slice(0, 107)}...` : transcript
+    const { error: convUpErr } = await db
+      .from('conversations')
+      .update({ last_message_text: `🎤 ${snippet}` })
+      .eq('id', args.conversationId)
+      .eq('account_id', args.accountId)
+    if (convUpErr) {
+      console.error('[webhook] failed to update audio last_message_text:', convUpErr.message)
+    }
+
+    return transcript
+  } catch (err) {
+    const errorCode =
+      err instanceof ElevenLabsError
+        ? err.code || `elevenlabs_${err.status}`
+        : 'stt_failed'
+    await logVoiceUsage({
+      accountId: args.accountId,
+      conversationId: args.conversationId,
+      source: 'transcribe',
+      model: 'scribe_v1',
+      characters: 0,
+      audioSeconds: 0,
+      latencyMs: 0,
+      status: 'failed',
+      errorCode,
+    })
+    console.warn(
+      '[webhook] inbound Scribe STT failed (continuing):',
+      err instanceof Error ? err.message : err,
+    )
+    return null
+  }
 }
 
 async function recordInboundOrderDeal(args: {
@@ -761,7 +935,7 @@ async function recordInboundOrderDeal(args: {
       value: args.totalAmount,
       currency: args.currency,
       notes: args.summary,
-      status: 'active',
+      status: 'open',
       external_source: 'whatsapp_catalog',
       external_order_id: args.messageId,
     })

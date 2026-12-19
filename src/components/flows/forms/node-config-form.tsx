@@ -27,8 +27,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { safeMediaHref } from "@/lib/media/safe-url";
 import {
+  AudioLines,
   Loader2,
   Paperclip,
+  Play,
   Plus,
   Trash2,
   Upload,
@@ -125,6 +127,17 @@ export function NodeConfigForm({
       return (
         <SendMediaForm
           cfg={cfg as SendMediaCfg}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onUpdateConfig={onUpdateConfig}
+          t={t}
+        />
+      );
+
+    case "send_voice":
+      return (
+        <SendVoiceForm
+          cfg={cfg as SendVoiceCfg}
           allNodes={allNodes}
           currentKey={node.node_key}
           onUpdateConfig={onUpdateConfig}
@@ -1055,6 +1068,284 @@ function SendMediaForm({
           />
         </div>
       )}
+
+      <NextNodeRow
+        value={cfg.next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ next_node_key: v })}
+        label={t("advanceAfterSending")}
+      />
+    </>
+  );
+}
+
+// ============================================================
+// send_voice
+// ============================================================
+
+interface SendVoiceCfg {
+  text?: string;
+  voice_id?: string;
+  model_id?: string;
+  fallback_to_text?: boolean;
+  next_node_key?: string;
+}
+
+interface VoiceCatalogOption {
+  id: string;
+  name: string;
+}
+
+interface VoiceCatalogState {
+  loaded: boolean;
+  hasKey: boolean;
+  models: VoiceCatalogOption[];
+  voices: VoiceCatalogOption[];
+}
+
+function SendVoiceForm({
+  cfg,
+  allNodes,
+  currentKey,
+  onUpdateConfig,
+  t,
+}: {
+  cfg: SendVoiceCfg;
+  allNodes: BuilderNode[];
+  currentKey: string;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  const [catalog, setCatalog] = useState<VoiceCatalogState>({
+    loaded: false,
+    hasKey: false,
+    models: [],
+    voices: [],
+  });
+  const [previewing, setPreviewing] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const previewUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/ai/voice/catalog", { cache: "no-store" });
+        if (!res.ok) return;
+        const json = (await res.json()) as {
+          has_key?: boolean;
+          models?: Array<{ id?: string; model_id?: string; name?: string }>;
+          voices?: Array<{ id?: string; voice_id?: string; name?: string }>;
+        };
+        if (cancelled) return;
+        setCatalog({
+          loaded: true,
+          hasKey: Boolean(json.has_key),
+          models: (json.models ?? [])
+            .map((m) => ({
+              id: m.model_id ?? m.id ?? "",
+              name: m.name ?? m.model_id ?? m.id ?? "",
+            }))
+            .filter((m) => m.id),
+          voices: (json.voices ?? [])
+            .map((v) => ({
+              id: v.voice_id ?? v.id ?? "",
+              name: v.name ?? v.voice_id ?? v.id ?? "",
+            }))
+            .filter((v) => v.id),
+        });
+      } catch {
+        if (!cancelled) {
+          setCatalog((prev) => ({ ...prev, loaded: true }));
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
+    };
+  }, []);
+
+  const scriptText = cfg.text ?? "";
+  const trimmedLen = scriptText.trim().length;
+  const fallbackToText = cfg.fallback_to_text !== false;
+
+  async function handlePreview() {
+    const sample = scriptText.trim().slice(0, 300);
+    if (!sample) {
+      toast.error(
+        t.has?.("voicePreviewEmpty")
+          ? t("voicePreviewEmpty")
+          : "Enter voice script text to preview.",
+      );
+      return;
+    }
+    setPreviewing(true);
+    try {
+      const res = await fetch("/api/ai/voice/preview", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          text: sample,
+          ...(cfg.voice_id ? { voice_id: cfg.voice_id } : {}),
+          ...(cfg.model_id ? { model_id: cfg.model_id } : {}),
+        }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        toast.error(body?.error ?? "Failed to generate voice preview");
+        return;
+      }
+      const blob = await res.blob();
+      const nextUrl = URL.createObjectURL(blob);
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = nextUrl;
+      setPreviewUrl(nextUrl);
+    } catch {
+      toast.error("Failed to generate voice preview");
+    } finally {
+      setPreviewing(false);
+    }
+  }
+
+  return (
+    <>
+      <div>
+        <div className="mb-1 flex items-center justify-between">
+          <label className="text-xs text-muted-foreground">
+            {t.has?.("voiceScriptLabel") ? t("voiceScriptLabel") : "Voice script"}
+          </label>
+          <span
+            className={cn(
+              "text-[10px]",
+              trimmedLen > 1500 ? "text-red-400" : "text-muted-foreground",
+            )}
+          >
+            {trimmedLen}/1500
+          </span>
+        </div>
+        <textarea
+          value={scriptText}
+          onChange={(e) => onUpdateConfig({ text: e.target.value })}
+          rows={3}
+          placeholder="Hi {{contact.name}}, thanks for reaching out!"
+          className="w-full rounded-md border border-border bg-muted px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+        />
+        <p className="mt-1 text-[10px] text-muted-foreground">
+          {t.has?.("voiceVarsHint")
+            ? t.raw("voiceVarsHint")
+            : "Supports {{contact.name}}, {{contact.phone}}, and {{vars.*}}."}
+        </p>
+      </div>
+
+      {catalog.loaded && !catalog.hasKey && (
+        <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-300">
+          {t.has?.("voiceNotConfigured")
+            ? t("voiceNotConfigured")
+            : "ElevenLabs voice is not configured in Settings yet."}
+        </p>
+      )}
+
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div>
+          <label className="mb-1 block text-xs text-muted-foreground">
+            {t.has?.("voicePickerLabel") ? t("voicePickerLabel") : "Voice"}
+          </label>
+          <select
+            value={cfg.voice_id ?? ""}
+            onChange={(e) => onUpdateConfig({ voice_id: e.target.value || undefined })}
+            className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
+          >
+            <option value="">
+              {t.has?.("voiceWorkspaceDefault")
+                ? t("voiceWorkspaceDefault")
+                : "Workspace default"}
+            </option>
+            {catalog.voices.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name}
+              </option>
+            ))}
+            {cfg.voice_id && !catalog.voices.some((v) => v.id === cfg.voice_id) && (
+              <option value={cfg.voice_id}>{cfg.voice_id}</option>
+            )}
+          </select>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs text-muted-foreground">
+            {t.has?.("voiceModelLabel") ? t("voiceModelLabel") : "Model"}
+          </label>
+          <select
+            value={cfg.model_id ?? ""}
+            onChange={(e) => onUpdateConfig({ model_id: e.target.value || undefined })}
+            className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
+          >
+            <option value="">
+              {t.has?.("voiceWorkspaceDefault")
+                ? t("voiceWorkspaceDefault")
+                : "Workspace default"}
+            </option>
+            {catalog.models.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+            {cfg.model_id && !catalog.models.some((m) => m.id === cfg.model_id) && (
+              <option value={cfg.model_id}>{cfg.model_id}</option>
+            )}
+          </select>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <AudioLines className="h-3.5 w-3.5 text-violet-400" />
+            {t.has?.("voicePreviewTitle") ? t("voicePreviewTitle") : "Audio preview"}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void handlePreview()}
+            disabled={previewing || trimmedLen === 0 || (catalog.loaded && !catalog.hasKey)}
+          >
+            {previewing ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Play className="h-3.5 w-3.5" />
+            )}
+            {t.has?.("voicePreviewButton") ? t("voicePreviewButton") : "Preview"}
+          </Button>
+        </div>
+        {previewUrl && (
+          <audio controls src={previewUrl} className="h-8 w-full" />
+        )}
+      </div>
+
+      <label className="flex items-start gap-2 text-xs text-foreground">
+        <input
+          type="checkbox"
+          checked={fallbackToText}
+          onChange={(e) => onUpdateConfig({ fallback_to_text: e.target.checked })}
+          className="mt-0.5 h-3.5 w-3.5 accent-primary"
+        />
+        <span>
+          {t.has?.("voiceFallbackLabel")
+            ? t("voiceFallbackLabel")
+            : "Fall back to text message if voice synthesis fails"}
+        </span>
+      </label>
 
       <NextNodeRow
         value={cfg.next_node_key ?? ""}

@@ -78,7 +78,13 @@ export function ReplyQueueCard({ data, now }: { data: DashboardOverview | null; 
                     </Avatar>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium text-foreground">{name}</p>
-                      <p className="truncate text-xs text-muted-foreground">{q.preview || t('noPreview')}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {q.preview?.trim() === '[audio]'
+                          ? t.has('voiceNote' as never)
+                            ? t('voiceNote' as never)
+                            : 'Voice note'
+                          : q.preview || t('noPreview')}
+                      </p>
                       {windowLeft > 0 && windowLeft <= WINDOW_WARNING_MINUTES ? (
                         <Badge variant="outline" className="mt-1 border-status-serious/40 text-status-serious">
                           {t('windowLeft', { time: formatDuration(windowLeft) })}

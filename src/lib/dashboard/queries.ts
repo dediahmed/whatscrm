@@ -7,11 +7,28 @@ const BROADCAST_STATUS_KEYS = new Set(['draft', 'scheduled', 'sending', 'sent', 
 
 type DB = SupabaseClient
 
+function safeItemT(
+  t: ReturnType<typeof getT>,
+  key: string,
+  values: Record<string, string | number>,
+  fallback: string,
+): string {
+  try {
+    const out = t(key, values)
+    if (!out || out === key || out.startsWith('Dashboard.activityFeed.items.')) {
+      return fallback
+    }
+    return out
+  } catch {
+    return fallback
+  }
+}
+
 export async function loadActivity(db: DB, limit = 20): Promise<ActivityItem[]> {
   const [msgs, contacts, deals, broadcasts, autoLogs] = await Promise.all([
     db
       .from('messages')
-      .select('id, content_text, sender_type, created_at, conversation_id, conversations(contact_id, contacts(name, phone))')
+      .select('id, content_type, content_text, sender_type, created_at, conversation_id, conversations(contact_id, contacts(name, phone))')
       .eq('sender_type', 'customer')
       .order('created_at', { ascending: false })
       .limit(40),
@@ -42,6 +59,8 @@ export async function loadActivity(db: DB, limit = 20): Promise<ActivityItem[]> 
 
   const inbound = (msgs.data ?? []) as unknown as Array<{
     id: string
+    content_type?: string | null
+    content_text?: string | null
     created_at: string
     conversation_id: string
     conversations:
@@ -49,6 +68,8 @@ export async function loadActivity(db: DB, limit = 20): Promise<ActivityItem[]> 
       | { contact_id: string | null; contacts: { name: string | null; phone: string }[] | { name: string | null; phone: string } | null }
       | null
   }>
+
+  const latestByMsgId = new Map(inbound.map((m) => [m.id, m]))
 
   const grouped = groupInboundMessages(
     inbound.map((m) => {
@@ -64,10 +85,43 @@ export async function loadActivity(db: DB, limit = 20): Promise<ActivityItem[]> 
   )
 
   for (const g of grouped) {
+    const latest = latestByMsgId.get(g.id)
+    const isSingleAudio = g.count === 1 && latest?.content_type === 'audio'
+    let text: string
+    if (isSingleAudio) {
+      const rawTranscript = latest?.content_text?.trim()
+      const cleanTranscript =
+        rawTranscript && rawTranscript !== '[audio]' ? rawTranscript : ''
+      if (cleanTranscript) {
+        const snippet =
+          cleanTranscript.length > 60
+            ? `${cleanTranscript.slice(0, 57)}...`
+            : cleanTranscript
+        text = safeItemT(
+          t,
+          'newVoiceTranscript',
+          { who: g.who, transcript: snippet },
+          `Voice note from ${g.who}: "${snippet}"`,
+        )
+      } else {
+        text = safeItemT(
+          t,
+          'newVoiceMessage',
+          { who: g.who },
+          `Voice note from ${g.who}`,
+        )
+      }
+    } else {
+      text =
+        g.count > 1
+          ? t('newMessages', { who: g.who, count: g.count })
+          : t('newMessage', { who: g.who })
+    }
+
     items.push({
       id: `msg-${g.id}`,
       kind: 'message',
-      text: g.count > 1 ? t('newMessages', { who: g.who, count: g.count }) : t('newMessage', { who: g.who }),
+      text,
       at: g.at,
       href: `/inbox?c=${g.conversationId}`,
     })

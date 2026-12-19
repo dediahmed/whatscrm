@@ -129,6 +129,7 @@ export function useThreadSend({
             media_url: payload.mediaUrl,
             content_text: contentText,
             filename: payload.filename,
+            voice: payload.voice,
             reply_to_message_id: payload.replyToId,
           }),
         });

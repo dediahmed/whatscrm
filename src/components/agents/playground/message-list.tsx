@@ -1,5 +1,6 @@
-import { useState, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { useTranslations } from 'next-intl'
+import { toast } from 'sonner'
 import {
   BookOpen,
   Bot,
@@ -13,6 +14,8 @@ import {
   Settings2,
   ShieldAlert,
   Sparkles,
+  Square,
+  Volume2,
   Wrench,
   XCircle,
 } from 'lucide-react'
@@ -31,6 +34,7 @@ export function AttachmentKindIcon({ kind }: { kind: StoredChatAttachment['kind'
 interface PlaygroundMessageListProps {
   loading: boolean
   hasConnectedProviders: boolean
+  voiceConfigured?: boolean
   onGoToSetup?: () => void
   messages: UiMessage[]
   quickPrompts: string[]
@@ -46,6 +50,7 @@ interface PlaygroundMessageListProps {
 export function PlaygroundMessageList({
   loading,
   hasConnectedProviders,
+  voiceConfigured = false,
   onGoToSetup,
   messages,
   quickPrompts,
@@ -60,6 +65,75 @@ export function PlaygroundMessageList({
   const t = useTranslations('Agents.playground')
   const [expandedToolMsgIds, setExpandedToolMsgIds] = useState<Record<string, boolean>>({})
   const [expandedActionArgsIds, setExpandedActionArgsIds] = useState<Record<string, boolean>>({})
+  const [loadingVoiceMsgId, setLoadingVoiceMsgId] = useState<string | null>(null)
+  const [playingVoiceMsgId, setPlayingVoiceMsgId] = useState<string | null>(null)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+  const audioUrlRef = useRef<string | null>(null)
+
+  const stopPlayback = useCallback(() => {
+    if (audioRef.current) {
+      audioRef.current.pause()
+      audioRef.current = null
+    }
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current)
+      audioUrlRef.current = null
+    }
+    setPlayingVoiceMsgId(null)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      stopPlayback()
+    }
+  }, [stopPlayback])
+
+  const handleToggleListen = async (msg: UiMessage) => {
+    if (playingVoiceMsgId === msg.id) {
+      stopPlayback()
+      return
+    }
+    stopPlayback()
+    const snippet = msg.content.trim().slice(0, 300)
+    if (!snippet) return
+
+    setLoadingVoiceMsgId(msg.id)
+    try {
+      const res = await fetch('/api/ai/voice/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: snippet }),
+      })
+      if (!res.ok) {
+        const err = (await res.json().catch(() => null)) as { error?: string } | null
+        toast.error(
+          err?.error ??
+            (t.has('listenFailed' as never)
+              ? t('listenFailed' as never)
+              : 'Failed to synthesize voice preview'),
+        )
+        return
+      }
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      audioUrlRef.current = url
+      const audio = new Audio(url)
+      audioRef.current = audio
+      setPlayingVoiceMsgId(msg.id)
+      audio.onended = () => stopPlayback()
+      audio.onerror = () => stopPlayback()
+      await audio.play()
+    } catch {
+      stopPlayback()
+      toast.error(
+        t.has('listenFailed' as never)
+          ? t('listenFailed' as never)
+          : 'Failed to synthesize voice preview',
+      )
+    } finally {
+      setLoadingVoiceMsgId(null)
+    }
+  }
 
   return (
     <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6">
@@ -202,7 +276,7 @@ export function PlaygroundMessageList({
 
                   <div className="rounded-2xl border border-border bg-card px-4 py-3 text-sm text-foreground shadow-xs">
                     <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
-                    {(msg.handoff || msg.model) && (
+                    {(msg.handoff || msg.model || (voiceConfigured && msg.content.trim().length > 0)) && (
                       <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-border/60 pt-2 text-xs text-muted-foreground">
                         {msg.model && (
                           <span className="font-mono">
@@ -214,6 +288,31 @@ export function PlaygroundMessageList({
                           <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 font-medium text-amber-600 dark:text-amber-400">
                             {t('handoffSuggested')}
                           </span>
+                        )}
+                        {voiceConfigured && msg.content.trim().length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleListen(msg)}
+                            disabled={loadingVoiceMsgId === msg.id}
+                            className="ml-auto inline-flex items-center gap-1 rounded-full border border-border bg-background/80 px-2.5 py-0.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+                          >
+                            {loadingVoiceMsgId === msg.id ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : playingVoiceMsgId === msg.id ? (
+                              <Square className="h-3 w-3" />
+                            ) : (
+                              <Volume2 className="h-3 w-3" />
+                            )}
+                            <span>
+                              {playingVoiceMsgId === msg.id
+                                ? t.has('stopListening' as never)
+                                  ? t('stopListening' as never)
+                                  : 'Stop'
+                                : t.has('listen' as never)
+                                  ? t('listen' as never)
+                                  : 'Listen'}
+                            </span>
+                          </button>
                         )}
                       </div>
                     )}

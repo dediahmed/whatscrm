@@ -24,6 +24,16 @@ interface UsageRow {
   total_tokens: number
 }
 
+interface VoiceUsageRow {
+  created_at: string
+  source: string
+  model: string
+  characters: number
+  audio_seconds: number
+  latency_ms: number
+  status: 'ok' | 'failed' | 'fallback'
+}
+
 /**
  * GET /api/ai/usage?days=30&tz=Europe/Vilnius  (admin+)
  *
@@ -126,6 +136,96 @@ export async function GET(request: Request) {
 
     const byModel = [...modelMap.values()].sort((a, b) => b.tokens - a.tokens)
 
+    // Voice usage aggregation (ElevenLabs TTS + Scribe STT).
+    let voiceAll: VoiceUsageRow[] = []
+    try {
+      voiceAll = await fetchPagesUpTo<VoiceUsageRow>(
+        (from, to) =>
+          supabase
+            .from('ai_voice_usage_log')
+            .select(
+              'created_at, source, model, characters, audio_seconds, latency_ms, status',
+            )
+            .eq('account_id', accountId)
+            .gte('created_at', since.toISOString())
+            .order('created_at', { ascending: false })
+            .order('id', { ascending: false })
+            .range(from, to),
+        MAX_ROWS + 1,
+      )
+    } catch (voiceErr) {
+      console.warn('[ai/usage GET] voice log fetch warning:', voiceErr)
+      voiceAll = []
+    }
+
+    const voiceTruncated = voiceAll.length > MAX_ROWS
+    const voiceRows = voiceTruncated ? voiceAll.slice(0, MAX_ROWS) : voiceAll
+
+    let voiceCharacters = 0
+    let voiceSttSeconds = 0
+    let voiceErrors = 0
+    let voiceFallbacks = 0
+    let voiceLatencySum = 0
+
+    const voiceSourceMap = new Map<
+      string,
+      { source: string; calls: number; characters: number; stt_seconds: number }
+    >()
+    const voiceModelMap = new Map<
+      string,
+      { model: string; calls: number; characters: number; stt_seconds: number }
+    >()
+    const voiceDaily = new Map<
+      string,
+      { date: string; characters: number; calls: number; stt_seconds: number }
+    >()
+    for (const key of dayKeys) {
+      voiceDaily.set(key, { date: key, characters: 0, calls: 0, stt_seconds: 0 })
+    }
+
+    for (const vr of voiceRows) {
+      const chars = Number(vr.characters) || 0
+      const secs = Number(vr.audio_seconds) || 0
+      const lat = Number(vr.latency_ms) || 0
+
+      voiceCharacters += chars
+      voiceSttSeconds += secs
+      voiceLatencySum += lat
+      if (vr.status === 'failed') voiceErrors += 1
+      if (vr.status === 'fallback') voiceFallbacks += 1
+
+      const src = vr.source || 'unknown'
+      const sEntry = voiceSourceMap.get(src) ?? {
+        source: src,
+        calls: 0,
+        characters: 0,
+        stt_seconds: 0,
+      }
+      sEntry.calls += 1
+      sEntry.characters += chars
+      sEntry.stt_seconds = Number((sEntry.stt_seconds + secs).toFixed(2))
+      voiceSourceMap.set(src, sEntry)
+
+      const mdl = vr.model || 'unknown'
+      const mEntry = voiceModelMap.get(mdl) ?? {
+        model: mdl,
+        calls: 0,
+        characters: 0,
+        stt_seconds: 0,
+      }
+      mEntry.calls += 1
+      mEntry.characters += chars
+      mEntry.stt_seconds = Number((mEntry.stt_seconds + secs).toFixed(2))
+      voiceModelMap.set(mdl, mEntry)
+
+      const vBucket = voiceDaily.get(zonedDayKey(vr.created_at, timeZone))
+      if (vBucket) {
+        vBucket.characters += chars
+        vBucket.calls += 1
+        vBucket.stt_seconds = Number((vBucket.stt_seconds + secs).toFixed(2))
+      }
+    }
+
     return NextResponse.json({
       window_days: days,
       time_zone: timeZone,
@@ -139,6 +239,25 @@ export async function GET(request: Request) {
       by_mode: byMode,
       by_model: byModel,
       daily: [...daily.values()],
+      voice: {
+        truncated: voiceTruncated,
+        totals: {
+          calls: voiceRows.length,
+          characters: voiceCharacters,
+          stt_seconds: Number(voiceSttSeconds.toFixed(2)),
+          errors: voiceErrors,
+          fallbacks: voiceFallbacks,
+          avg_latency_ms:
+            voiceRows.length > 0 ? Math.round(voiceLatencySum / voiceRows.length) : 0,
+        },
+        by_source: [...voiceSourceMap.values()].sort(
+          (a, b) => b.calls - a.calls || b.characters - a.characters,
+        ),
+        by_model: [...voiceModelMap.values()].sort(
+          (a, b) => b.calls - a.calls || b.characters - a.characters,
+        ),
+        daily: [...voiceDaily.values()],
+      },
     })
   } catch (err) {
     return toErrorResponse(err)

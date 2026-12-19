@@ -161,18 +161,33 @@ export function evaluateConditionPredicate(args: {
   }
 }
 
+export interface FlowInterpolationContact {
+  name?: string | null;
+  phone?: string | null;
+}
+
 /**
- * Tiny `{{vars.foo}}` interpolation. Used by send_message + collect_input
- * prompt text so a captured `name` can show up in the next prompt
- * ("Thanks {{vars.name}}, what's your email?"). Missing vars render as
- * empty string — the same behavior as the automations engine.
+ * Tiny `{{vars.foo}}` and `{{contact.name}}` / `{{contact.phone}}` interpolation.
+ * Used by send_message, send_voice, and prompt text so captured vars and contact
+ * fields can show up in outbound messages. Missing vars/fields render as empty
+ * string — the same behavior as the automations engine.
  */
-export function interpolateVars(template: string, vars: Record<string, unknown>): string {
+export function interpolateVars(
+  template: string,
+  vars: Record<string, unknown>,
+  contact?: FlowInterpolationContact | null,
+): string {
   if (!template) return "";
-  return template.replace(/\{\{vars\.([a-zA-Z0-9_]+)\}\}/g, (_, key) => {
+  let out = template.replace(/\{\{vars\.([a-zA-Z0-9_]+)\}\}/g, (_, key) => {
     const v = vars[key];
     return v === undefined || v === null ? "" : String(v);
   });
+  out = out.replace(/\{\{\s*contact\.(name|phone)\s*\}\}/g, (_, field) => {
+    if (!contact) return "";
+    const val = field === "name" ? contact.name : contact.phone;
+    return val === undefined || val === null ? "" : String(val);
+  });
+  return out;
 }
 
 /**
@@ -186,8 +201,9 @@ export function interpolateVars(template: string, vars: Record<string, unknown>)
 export function interpolateOptionalVars(
   template: string | undefined,
   vars: Record<string, unknown>,
+  contact?: FlowInterpolationContact | null,
 ): string | undefined {
   return template === undefined || template === null
     ? undefined
-    : interpolateVars(template, vars);
+    : interpolateVars(template, vars, contact);
 }

@@ -118,7 +118,9 @@
         "automationTriggered": "Automation \"{name}\" triggered for {who}",
         "unknown": "Unknown",
         "aContact": "a contact",
-        "automationFallback": "Automation"
+        "automationFallback": "Automation",
+        "newVoiceMessage": "Voice note from {who}",
+        "newVoiceTranscript": "Voice note from {who}: \"{transcript}\""
       }
     },
     "emptyState": {
@@ -246,7 +248,8 @@
         "windowLeft": "{time} left to reply for free",
         "handedOff": "Handed over by AI",
         "assigned": "Assigned",
-        "unassigned": "Unassigned"
+        "unassigned": "Unassigned",
+        "voiceNote": "Voice note"
       },
       "pipeline": {
         "title": "Pipeline",
@@ -278,7 +281,8 @@
           "online": "Online",
           "away": "Away",
           "offline": "Offline"
-        }
+        },
+        "voiceCount": "{count} voice"
       },
       "campaigns": {
         "title": "Campaigns and automations",
@@ -456,7 +460,11 @@
         "document": "document",
         "audio": "audio"
       },
-      "uploadFailed": "Upload failed."
+      "uploadFailed": "Upload failed.",
+      "generateVoiceNote": "Generate voice note",
+      "voiceTextRequired": "Type a message first to generate a voice note.",
+      "voiceGenerateFailed": "Couldn't generate the voice note.",
+      "voiceTranscript": "Transcript"
     },
     "bubble": {
       "photo": "Photo",
@@ -1290,7 +1298,8 @@
         "wait": "Wait",
         "condition": "Condition (If/Else)",
         "send_webhook": "Send Webhook",
-        "close_conversation": "Close Conversation"
+        "close_conversation": "Close Conversation",
+        "send_voice": "Send Voice Note"
       },
       "triggers": {
         "new_message_received": {
@@ -1328,6 +1337,14 @@
         "order_received": {
           "label": "WhatsApp Order Received",
           "hint": "When a customer submits a cart order from your catalog"
+        },
+        "deal_stage_changed": {
+          "label": "Deal stage changed",
+          "hint": "Fires when a deal moves into a selected pipeline stage."
+        },
+        "deal_status_changed": {
+          "label": "Deal status changed",
+          "hint": "Fires when a deal is marked Won or Lost."
         }
       },
       "trigger": "Trigger",
@@ -1444,7 +1461,20 @@
         "matchExact": "Exact",
         "waitForReply": "Wait for reply before continuing",
         "waitForReplyHint": "Pauses here until the customer taps a button or replies (up to 24h). The steps after this one, including If/Else on message content, then use their reply.",
-        "closeConversationHint": "Sets the conversation status to \"closed\". No configuration needed."
+        "closeConversationHint": "Sets the conversation status to \"closed\". No configuration needed.",
+        "voiceScript": "Voice script",
+        "voiceNotConfigured": "ElevenLabs voice is not configured in Settings yet.",
+        "voiceLabel": "Voice",
+        "modelLabel": "Model",
+        "voiceDefault": "Workspace default",
+        "voicePreview": "Audio preview",
+        "previewButton": "Preview",
+        "voiceFallback": "Fall back to text message if voice synthesis fails",
+        "toStageLabel": "To stage",
+        "fromStageLabel": "From stage (optional)",
+        "anyStage": "Any stage",
+        "anyPipeline": "Any pipeline",
+        "dealStatusLabel": "New status"
       },
       "preview": {
         "noText": "no text yet",
@@ -1612,7 +1642,17 @@
         "uploadFailed": "Upload failed.",
         "fileTooLarge": "File is {size} MB — limit is 16 MB.",
         "defaultOptionTitle": "Option",
-        "optionN": "Option {n}"
+        "optionN": "Option {n}",
+        "voiceScriptLabel": "Voice script",
+        "voiceVarsHint": "Supports {{contact.name}}, {{contact.phone}}, and {{vars.*}}.",
+        "voiceNotConfigured": "ElevenLabs voice is not configured in Settings yet.",
+        "voicePickerLabel": "Voice",
+        "voiceModelLabel": "Model",
+        "voiceWorkspaceDefault": "Workspace default",
+        "voicePreviewTitle": "Audio preview",
+        "voicePreviewButton": "Preview",
+        "voicePreviewEmpty": "Enter voice script text to preview.",
+        "voiceFallbackLabel": "Fall back to text message if voice synthesis fails"
       },
       "categories": {
         "messaging": "Messaging",
@@ -1659,6 +1699,10 @@
         "end": {
           "label": "End",
           "blurb": "Ends the flow"
+        },
+        "send_voice": {
+          "label": "Send voice",
+          "blurb": "Synthesize and send a WhatsApp voice note"
         }
       }
     },
@@ -2432,6 +2476,63 @@
       "textPlaceholder": "The message text to insert",
       "cancel": "Cancel",
       "save": "Save"
+    },
+    "aiVoice": {
+      "title": "Voice & Audio (ElevenLabs v4)",
+      "description": "Synthesize natural WhatsApp voice notes with ElevenLabs v4 and transcribe incoming customer voice messages with Scribe.",
+      "statusActive": "Active",
+      "statusPaused": "Paused",
+      "apiKey": "ElevenLabs API Key",
+      "testConnection": "Test Connection",
+      "apiKeyHint": "Encrypted with AES-256-GCM using your account key and never returned to the browser.",
+      "quotaUsed": "{used} / {limit} characters used",
+      "quotaResets": "Resets {date}",
+      "enableVoice": "Enable ElevenLabs voice",
+      "enableVoiceDesc": "Allow agents, inbox composer, flows, and auto-reply to generate native WhatsApp voice notes.",
+      "model": "Speech model",
+      "refreshCatalog": "Refresh",
+      "modelHint": "Eleven v4 Turbo is recommended for fast WhatsApp auto-replies.",
+      "selectedVoice": "Default voice",
+      "voicePlaceholder": "Pick a voice below or paste a voice_id",
+      "playVoiceSample": "Play voice sample",
+      "voiceCatalog": "Voice library",
+      "searchVoices": "Search voices by name or accent...",
+      "noVoicesLoaded": "Test connection or refresh catalog with a valid API key to browse your ElevenLabs voices.",
+      "noVoicesMatch": "No voices match your search.",
+      "voiceSettings": "Voice delivery tuning",
+      "stability": "Stability",
+      "similarityBoost": "Similarity boost",
+      "style": "Style exaggeration",
+      "speed": "Speed",
+      "speakerBoost": "Speaker boost",
+      "maxChars": "Max characters per reply",
+      "autoReplyMode": "AI Auto-Reply voice mode",
+      "modeOff": "Off — text replies only",
+      "modeMirror": "Mirror customer — reply with voice when customer sends a voice note",
+      "modeVoiceOnly": "Voice only — always reply with voice notes",
+      "modeVoiceAndText": "Voice + text — send a voice note and clean text transcript",
+      "audioTags": "ElevenLabs v4 audio delivery tags",
+      "audioTagsDesc": "Allow expressive cues like [warm] or [cheerful] in spoken generation (automatically stripped from text transcripts).",
+      "transcribeInbound": "Transcribe inbound voice notes (Scribe)",
+      "transcribeInboundDesc": "Automatically transcribe incoming customer WhatsApp voice messages so agents and AI Auto-Reply can read them.",
+      "testVoice": "Test voice preview",
+      "playPreview": "Test Voice",
+      "remove": "Remove voice config",
+      "save": "Save Voice Settings",
+      "loadFailed": "Failed to load voice configuration",
+      "catalogFailed": "Failed to load ElevenLabs catalog",
+      "sampleFailed": "Failed to play voice sample",
+      "missingApiKey": "Enter an ElevenLabs API key first",
+      "testFailed": "ElevenLabs connection test failed",
+      "testSuccess": "Connected to ElevenLabs",
+      "previewTextRequired": "Enter sample text to preview",
+      "saveKeyBeforePreview": "Save your ElevenLabs API key first to preview audio",
+      "missingVoice": "Select an ElevenLabs voice",
+      "previewFailed": "Failed to generate voice preview",
+      "saveFailed": "Failed to save voice settings",
+      "saveSuccess": "Voice settings saved",
+      "removeFailed": "Failed to remove voice configuration",
+      "removeSuccess": "Voice configuration removed"
     }
   },
   "SignupPage": {
@@ -2678,7 +2779,10 @@
       "tokensReadout": "Tokens: {total} · {prompt} in / {completion} out",
       "toolTraceSummary": "{count, plural, =1 {1 CRM lookup (PII masked)} other {# CRM lookups (PII masked)}}",
       "uploadFilesHint": "Images, PDF, CSV, Text, Audio (max 5 MB)",
-      "uploadFilesLabel": "Upload files or media"
+      "uploadFilesLabel": "Upload files or media",
+      "listen": "Listen",
+      "stopListening": "Stop",
+      "listenFailed": "Failed to synthesize voice preview"
     },
     "usage": {
       "title": "Token usage",
@@ -2695,7 +2799,21 @@
       "tokensPerDay": "Tokens per day",
       "byModel": "By model",
       "modelCalls": "{tokens} tok · {count, plural, =1 {# call} other {# calls}}",
-      "partialWindow": "Showing a partial window — usage is high enough that only the most recent records are summarized here."
+      "partialWindow": "Showing a partial window — usage is high enough that only the most recent records are summarized here.",
+      "voiceTitle": "Voice Usage (ElevenLabs)",
+      "voiceDescription": "Character synthesis, Scribe speech-to-text, and ElevenLabs quota consumption.",
+      "voiceQuotaLabel": "Monthly character quota",
+      "voiceQuotaResets": "Resets {date}",
+      "voiceEmpty": "No voice synthesis or transcription activity in the last {days} days.",
+      "voiceCharsStat": "Characters synthesized",
+      "voiceCallsStat": "Voice & STT calls",
+      "voiceSttStat": "Scribe STT audio",
+      "voiceLatencyStat": "Avg latency",
+      "voiceFallbacksErrors": "{fallbacks} fallback · {errors} failed",
+      "voiceCharsPerDay": "Characters synthesized per day",
+      "voiceCharacters": "Characters",
+      "voiceBySource": "By source",
+      "voiceByModel": "By model"
     }
   },
   "Interactive": {
@@ -2810,6 +2928,14 @@
       "name": "Follow-up Reminder",
       "description": "Send a nudge if a contact has not replied within 24 hours.",
       "text": "Just circling back — did you have any other questions for us? Happy to help!"
+    },
+    "vip_voice_welcome": {
+      "name": "VIP Voice Welcome",
+      "description": "Greet new customers with a personalized AI voice note on their first message."
+    },
+    "order_voice_thank_you": {
+      "name": "Order Voice Thank-You",
+      "description": "Send a warm voice confirmation whenever a customer places a WhatsApp catalog order."
     }
   },
   "StarterFlows": {
@@ -2989,7 +3115,11 @@
       "setTagNeedsTag": "Set-tag needs a tag to apply.",
       "setTagNeedsNext": "Set-tag must point to a next node.",
       "setTagMissingNext": "Set-tag points to non-existent node \"{key}\".",
-      "unknownNodeType": "Unknown node type \"{type}\"."
+      "unknownNodeType": "Unknown node type \"{type}\".",
+      "sendVoiceNeedsText": "Voice script text is required",
+      "sendVoiceTextTooLong": "Voice script must be {max} characters or fewer",
+      "sendVoiceNeedsNext": "send_voice needs a next node",
+      "sendVoiceMissingNext": "next_node_key references unknown node \"{key}\""
     },
     "automations": {
       "needsStep": "active automations need at least one step",
@@ -3017,7 +3147,11 @@
       "matchTypeInvalid": "match type must be \"exact\", \"contains\" or \"word\"",
       "scheduleRequired": "schedule is required",
       "replyIdRequired": "at least one reply id is required",
-      "replyIdsEmpty": "reply ids cannot be empty strings"
+      "replyIdsEmpty": "reply ids cannot be empty strings",
+      "voiceTextRequired": "Voice script text is required",
+      "voiceTextTooLong": "Voice script must be {max} characters or fewer",
+      "voiceAfter24hWarning": "Voice notes sent after a 24h+ wait will be skipped if the 24h customer window has expired",
+      "dealStatusInvalid": "Deal status must be \"won\" or \"lost\""
     },
     "templates": {
       "nameRequired": "Template name is required.",

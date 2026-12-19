@@ -47,6 +47,7 @@ export function deriveCanvasEdges(nodes: BuilderNode[]): CanvasEdge[] {
       case "start":
       case "send_message":
       case "send_media":
+      case "send_voice":
       case "collect_input":
       case "set_tag": {
         const next = (cfg as { next_node_key?: string }).next_node_key;
@@ -177,6 +178,7 @@ export function outgoingSlots(node: BuilderNode): OutgoingSlot[] {
     case "start":
     case "send_message":
     case "send_media":
+    case "send_voice":
     case "collect_input":
     case "set_tag":
       return [{ id: "next", label: "Next" }];
@@ -251,6 +253,7 @@ export function applyEdgeConnection(
     case "start":
     case "send_message":
     case "send_media":
+    case "send_voice":
     case "collect_input":
     case "set_tag":
       if (sourceHandle === "next") return { next_node_key: targetKey };
@@ -354,6 +357,7 @@ function patchedConfigWithTarget(
     case "start":
     case "send_message":
     case "send_media":
+    case "send_voice":
     case "collect_input":
     case "set_tag": {
       const next = (cfg as { next_node_key?: string }).next_node_key;

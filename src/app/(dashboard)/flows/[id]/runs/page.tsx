@@ -352,7 +352,20 @@ function EventLine({ ev }: { ev: EventRow }) {
 function summarizePayload(payload: Record<string, unknown>): string {
   // Show the keys that matter most to a human debugger; full JSON is
   // available via the "Captured vars" details panel for the run.
-  const keys = ["reply_id", "captured_key", "reason", "advancing_to"];
+  if (payload.node_type === "send_voice") {
+    const parts = ["node_type=send_voice"];
+    if (typeof payload.fallback_used === "boolean") {
+      parts.push(`fallback_used=${payload.fallback_used}`);
+    }
+    if (typeof payload.fallback_reason === "string" && payload.fallback_reason) {
+      parts.push(`reason=${payload.fallback_reason.slice(0, 40)}`);
+    }
+    if (payload.skipped === true && typeof payload.reason === "string") {
+      parts.push(`skipped=${payload.reason}`);
+    }
+    return parts.join(" · ");
+  }
+  const keys = ["reply_id", "captured_key", "reason", "advancing_to", "node_type"];
   for (const k of keys) {
     if (k in payload && payload[k] !== null && payload[k] !== undefined) {
       return `${k}=${String(payload[k]).slice(0, 80)}`;

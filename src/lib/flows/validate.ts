@@ -30,6 +30,8 @@ import { AUTO_ADVANCING_NODE_TYPES, MAX_AUTO_ADVANCING_CHAIN } from "./types";
 
 const t = getT("Validation.flows");
 
+export const MAX_FLOW_VOICE_TEXT_CHARS = 1500;
+
 export interface ValidationIssue {
   severity: "error" | "warning";
   scope: "flow" | "trigger" | "node";
@@ -416,6 +418,49 @@ function validateNode(
           node_key: node.node_key,
           field: "next_node_key",
           message: t("sendMediaMissingNext", { key: cfg.next_node_key }),
+        });
+      }
+      break;
+    }
+
+    case "send_voice": {
+      const cfg = node.config as {
+        text?: string;
+        next_node_key?: string;
+      };
+      const trimmed = typeof cfg.text === "string" ? cfg.text.trim() : "";
+      if (!trimmed) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "text",
+          message: "Voice script text is required",
+        });
+      } else if (trimmed.length > MAX_FLOW_VOICE_TEXT_CHARS) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "text",
+          message: `Voice script must be ${MAX_FLOW_VOICE_TEXT_CHARS} characters or fewer`,
+        });
+      }
+      if (!cfg.next_node_key) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "next_node_key",
+          message: "send_voice needs a next node",
+        });
+      } else if (!knownKeys.has(cfg.next_node_key)) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "next_node_key",
+          message: `next_node_key references unknown node "${cfg.next_node_key}"`,
         });
       }
       break;
@@ -881,6 +926,7 @@ function outgoingEdges(node: NodeInput): string[] {
     case "start":
     case "send_message":
     case "send_media":
+    case "send_voice":
     case "collect_input":
     case "set_tag": {
       const cfg = node.config as { next_node_key?: string };

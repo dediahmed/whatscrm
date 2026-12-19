@@ -85,6 +85,7 @@ export interface SendMessageParams {
   contentText?: string | null;
   mediaUrl?: string | null;
   filename?: string | null;
+  voice?: boolean;
   templateName?: string | null;
   templateLanguage?: string | null;
   /** Legacy positional body params (only used if messageParams.body unset). */
@@ -209,6 +210,7 @@ export async function sendMessageToConversation(
     contentText,
     mediaUrl,
     filename,
+    voice,
     templateName,
     templateLanguage,
     senderId,
@@ -380,6 +382,7 @@ export async function sendMessageToConversation(
         link: mediaUrl!,
         caption: contentText || undefined,
         filename: filename || undefined,
+        voice: voice || undefined,
         contextMessageId,
       });
       return result.messageId;

@@ -86,6 +86,8 @@ import { autoLayout, shouldAutoLayout } from '@/lib/flows/layout';
 import {
   NODE_META,
   NodeIconChip,
+  flowNodeBlurb,
+  flowNodeLabel,
   groupNodeTypesByCategory,
   nodeColors,
   summarizeNode,
@@ -205,7 +207,7 @@ function FlowNodeCard({ data, selected }: NodeProps) {
           className="truncate text-[10.5px] font-semibold tracking-wider uppercase"
           style={{ color: c.text }}
         >
-          {t(`nodes.${node.node_type}.label`)}
+          {flowNodeLabel(t, node.node_type)}
         </span>
         {isEntry && (
           <span className="border-border text-muted-foreground ml-auto rounded border px-1.5 py-0.5 text-[8.5px] font-bold tracking-[0.1em] uppercase">
@@ -690,7 +692,7 @@ function NodeEditSheet({
           <NodeIconChip type={node.node_type} size={36} iconSize={18} />
           <div className="min-w-0 flex-1">
             <SheetTitle className="flex items-center gap-2 text-[11px] font-semibold tracking-wider uppercase">
-              <span style={{ color: c.text }}>{t(`nodes.${node.node_type}.label`)}</span>
+              <span style={{ color: c.text }}>{flowNodeLabel(t, node.node_type)}</span>
               {isEntry && (
                 <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-emerald-300 uppercase">
                   {t('badgeEntry')}
@@ -698,7 +700,7 @@ function NodeEditSheet({
               )}
             </SheetTitle>
             <SheetDescription className="text-muted-foreground mt-0.5 text-xs">
-              {t(`nodes.${node.node_type}.blurb`)}
+              {flowNodeBlurb(t, node.node_type)}
             </SheetDescription>
           </div>
           <code className="bg-muted text-muted-foreground shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px]">
@@ -752,6 +754,7 @@ const ADD_NODE_TYPES: NodeType[] = [
   'send_list',
   'send_message',
   'send_media',
+  'send_voice',
   'collect_input',
   'condition',
   'set_tag',
@@ -827,10 +830,10 @@ function CanvasAddNodeButton({ t }: { t: ReturnType<typeof useTranslations> }) {
                     />
                     <span className="flex flex-col">
                       <span className="text-popover-foreground text-[13px] font-semibold">
-                        {t(`nodes.${t_type}.label`)}
+                        {flowNodeLabel(t, t_type)}
                       </span>
                       <span className="text-muted-foreground text-[11.5px]">
-                        {t(`nodes.${t_type}.blurb`)}
+                        {flowNodeBlurb(t, t_type)}
                       </span>
                     </span>
                   </DropdownMenuItem>

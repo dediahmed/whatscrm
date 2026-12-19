@@ -125,7 +125,7 @@ export async function PATCH(
     const issues = [
       ...validateTriggerForActivation(mergedTriggerType, mergedTriggerConfig),
       ...validateStepsForActivation(mergedSteps),
-    ]
+    ].filter((i) => i.severity !== 'warning')
     if (issues.length > 0) {
       return NextResponse.json(
         {

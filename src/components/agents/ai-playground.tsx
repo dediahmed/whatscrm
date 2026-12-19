@@ -53,6 +53,7 @@ export function AiPlayground({ initialConfig, onGoToSetup }: AiPlaygroundProps) 
   // Initialization & workspace data
   const [initLoading, setInitLoading] = useState(true)
   const [connectedProviders, setConnectedProviders] = useState<ConnectedProviderSummary[]>([])
+  const [voiceConfigured, setVoiceConfigured] = useState(false)
   const [kbDocs, setKbDocs] = useState<KnowledgeDocOption[]>([])
 
   // Active provider / model / effort
@@ -143,14 +144,26 @@ export function AiPlayground({ initialConfig, onGoToSetup }: AiPlaygroundProps) 
     async function loadInitial() {
       try {
         const preloaded = initialConfigRef.current
-        const [cfgRes, sessRes, kbRes, modelsRes] = await Promise.all([
+        const [cfgRes, sessRes, kbRes, modelsRes, voiceRes] = await Promise.all([
           preloaded ? Promise.resolve(null) : fetch('/api/ai/config'),
           fetch('/api/ai/playground/sessions'),
           fetch('/api/ai/knowledge'),
           fetch('/api/ai/models').catch(() => null),
+          fetch('/api/ai/voice/config').catch(() => null),
         ])
 
         if (!active) return
+
+        if (voiceRes?.ok) {
+          const vCfg = (await voiceRes.json().catch(() => null)) as {
+            configured?: boolean
+            is_active?: boolean
+            has_key?: boolean
+          } | null
+          setVoiceConfigured(
+            Boolean(vCfg?.configured && vCfg?.is_active && vCfg?.has_key),
+          )
+        }
 
         const cfg = preloaded ?? (cfgRes?.ok ? await cfgRes.json() : null)
         if (cfg) {
@@ -707,6 +720,7 @@ export function AiPlayground({ initialConfig, onGoToSetup }: AiPlaygroundProps) 
         <PlaygroundMessageList
           loading={initLoading || sessionLoading}
           hasConnectedProviders={connectedProviders.length > 0}
+          voiceConfigured={voiceConfigured}
           onGoToSetup={onGoToSetup}
           messages={messages}
           quickPrompts={quickPrompts}

@@ -1,10 +1,13 @@
-import type { AutomationTriggerType } from '@/types'
+import type { AutomationTriggerType, WaitStepConfig } from '@/types'
 import { validateInteractivePayload } from '@/lib/whatsapp/interactive'
 import { getT } from '@/lib/i18n/translate'
 import { isValidTimeZone } from './time-of-day'
 import { MAX_AUTOMATION_STEPS, MAX_STEP_DEPTH } from './steps-tree'
+import { waitMs } from './triggers'
 
 const ALLOWED_CONDITION_FIELDS = new Set(['name', 'email', 'phone', 'company'])
+const VOICE_MAX_CHARS = 1500
+const WA_WINDOW_MS = 24 * 60 * 60 * 1000
 
 const t = getT('Validation.automations')
 
@@ -26,6 +29,8 @@ export interface ValidationIssue {
   /** Dot-path for the UI to highlight; stable enough to build a table. */
   path: string
   message: string
+  /** Defaults to 'error' when omitted so existing callers and tests stay backward compatible. */
+  severity?: 'error' | 'warning'
 }
 
 interface StepLike {
@@ -44,7 +49,7 @@ export function validateStepsForActivation(steps: StepLike[]): ValidationIssue[]
     return issues
   }
   const counter = { count: 0 }
-  walk(steps, '', issues, 0, counter)
+  walk(steps, '', issues, 0, counter, 0)
   if (counter.count > MAX_AUTOMATION_STEPS) {
     issues.push({
       path: 'steps',
@@ -60,6 +65,7 @@ function walk(
   issues: ValidationIssue[],
   depth: number,
   counter: { count: number },
+  accumulatedWaitMs: number,
 ): void {
   if (depth > MAX_STEP_DEPTH) {
     issues.push({
@@ -68,24 +74,58 @@ function walk(
     })
     return
   }
+  let waitSoFar = accumulatedWaitMs
   steps.forEach((s, i) => {
     counter.count += 1
     if (counter.count > MAX_AUTOMATION_STEPS) return
     const path = `${prefix}steps[${i}]`
-    validateOne(s, path, issues)
+    validateOne(s, path, issues, waitSoFar)
+    if (s.step_type === 'wait') {
+      const c = s.step_config ?? {}
+      if (
+        typeof c.amount === 'number' &&
+        Number.isFinite(c.amount) &&
+        c.amount > 0 &&
+        ['minutes', 'hours', 'days'].includes(String(c.unit))
+      ) {
+        waitSoFar += waitMs(c as unknown as WaitStepConfig)
+      }
+    }
     if (s.step_type === 'condition' && s.branches) {
-      if (s.branches.yes) walk(s.branches.yes, `${path}.yes.`, issues, depth + 1, counter)
-      if (s.branches.no) walk(s.branches.no, `${path}.no.`, issues, depth + 1, counter)
+      if (s.branches.yes) walk(s.branches.yes, `${path}.yes.`, issues, depth + 1, counter, waitSoFar)
+      if (s.branches.no) walk(s.branches.no, `${path}.no.`, issues, depth + 1, counter, waitSoFar)
     }
   })
 }
 
-function validateOne(step: StepLike, path: string, issues: ValidationIssue[]): void {
+function validateOne(
+  step: StepLike,
+  path: string,
+  issues: ValidationIssue[],
+  waitSoFarMs: number,
+): void {
   const c = step.step_config ?? {}
   switch (step.step_type) {
     case 'send_message':
       if (!nonEmpty(c.text)) {
         issues.push({ path: `${path}.text`, message: t('messageTextRequired') })
+      }
+      break
+    case 'send_voice':
+      if (!nonEmpty(c.text)) {
+        issues.push({ path: `${path}.text`, message: 'Voice script text is required' })
+      } else if (String(c.text).trim().length > VOICE_MAX_CHARS) {
+        issues.push({
+          path: `${path}.text`,
+          message: `Voice script must be ${VOICE_MAX_CHARS} characters or fewer`,
+        })
+      }
+      if (waitSoFarMs >= WA_WINDOW_MS) {
+        issues.push({
+          path: `${path}.text`,
+          severity: 'warning',
+          message: 'Voice notes sent after a 24h+ wait will be skipped if the 24h customer window has expired',
+        })
       }
       break
     case 'send_buttons':
@@ -242,6 +282,20 @@ export function validateTriggerForActivation(
       issues.push({
         path: 'trigger.reply_ids',
         message: t('replyIdsEmpty'),
+      })
+    }
+  } else if (triggerType === 'deal_stage_changed') {
+    if (!nonEmpty(cfg.pipeline_id)) {
+      issues.push({ path: 'trigger.pipeline_id', message: t('pipelineRequired') })
+    }
+    if (!nonEmpty(cfg.to_stage_id)) {
+      issues.push({ path: 'trigger.to_stage_id', message: t('stageRequired') })
+    }
+  } else if (triggerType === 'deal_status_changed') {
+    if (cfg.status !== 'won' && cfg.status !== 'lost') {
+      issues.push({
+        path: 'trigger.status',
+        message: 'Deal status must be "won" or "lost"',
       })
     }
   }

@@ -9,6 +9,11 @@ import {
 } from "react"
 import type { useTranslations } from "next-intl"
 
+import type { PublicAiVoiceConfig } from "@/lib/ai/voice-config"
+import type {
+  ElevenLabsModelOption,
+  ElevenLabsVoiceOption,
+} from "@/lib/ai/elevenlabs"
 import { Input } from "@/components/ui/input"
 import { createClient } from "@/lib/supabase/client"
 import type {
@@ -35,6 +40,10 @@ interface AutomationResources {
   customFields: CustomField[]
   pipelines: PipelineOption[]
   stages: PipelineStageOption[]
+  voiceConfig: PublicAiVoiceConfig | null
+  voiceModels: ElevenLabsModelOption[]
+  voiceVoices: ElevenLabsVoiceOption[]
+  voiceLoaded: boolean
 }
 
 interface PipelineOption {
@@ -56,9 +65,13 @@ const ResourcesContext = createContext<AutomationResources>({
   customFields: [],
   pipelines: [],
   stages: [],
+  voiceConfig: null,
+  voiceModels: [],
+  voiceVoices: [],
+  voiceLoaded: false,
 })
 
-function useResources(): AutomationResources {
+export function useResources(): AutomationResources {
   return useContext(ResourcesContext)
 }
 
@@ -69,6 +82,10 @@ export function ResourcesProvider({ children }: { children: ReactNode }) {
   const [customFields, setCustomFields] = useState<CustomField[]>([])
   const [pipelines, setPipelines] = useState<PipelineOption[]>([])
   const [stages, setStages] = useState<PipelineStageOption[]>([])
+  const [voiceConfig, setVoiceConfig] = useState<PublicAiVoiceConfig | null>(null)
+  const [voiceModels, setVoiceModels] = useState<ElevenLabsModelOption[]>([])
+  const [voiceVoices, setVoiceVoices] = useState<ElevenLabsVoiceOption[]>([])
+  const [voiceLoaded, setVoiceLoaded] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -116,6 +133,39 @@ export function ResourcesProvider({ children }: { children: ReactNode }) {
       }
     })()
 
+    // Voice config + catalog (fail-open if unconfigured or unavailable).
+    void (async () => {
+      try {
+        const [cfgRes, catRes] = await Promise.all([
+          fetch("/api/ai/voice/config", { cache: "no-store" }),
+          fetch("/api/ai/voice/catalog", { cache: "no-store" }),
+        ])
+        if (cancelled) return
+        if (cfgRes.ok) {
+          const cfgJson = (await cfgRes.json()) as
+            | ({ configured: true } & PublicAiVoiceConfig)
+            | { configured: false }
+          if (!cancelled) {
+            setVoiceConfig(cfgJson && "configured" in cfgJson && cfgJson.configured ? cfgJson : null)
+          }
+        }
+        if (catRes.ok) {
+          const catJson = (await catRes.json()) as {
+            models?: ElevenLabsModelOption[]
+            voices?: ElevenLabsVoiceOption[]
+          }
+          if (!cancelled) {
+            setVoiceModels(catJson.models ?? [])
+            setVoiceVoices(catJson.voices ?? [])
+          }
+        }
+      } catch {
+        // Fail-open when voice API is unavailable.
+      } finally {
+        if (!cancelled) setVoiceLoaded(true)
+      }
+    })()
+
     return () => {
       cancelled = true
     }
@@ -123,7 +173,18 @@ export function ResourcesProvider({ children }: { children: ReactNode }) {
 
   return (
     <ResourcesContext.Provider
-      value={{ tags, members, templates, customFields, pipelines, stages }}
+      value={{
+        tags,
+        members,
+        templates,
+        customFields,
+        pipelines,
+        stages,
+        voiceConfig,
+        voiceModels,
+        voiceVoices,
+        voiceLoaded,
+      }}
     >
       {children}
     </ResourcesContext.Provider>
@@ -288,11 +349,13 @@ export function AgentSelect({
 export function DealPipelineFields({
   pipelineId,
   stageId,
+  stageLabel,
   onChange,
   t,
 }: {
   pipelineId: string
   stageId: string
+  stageLabel?: string
   onChange: (patch: { pipeline_id: string; stage_id: string }) => void
   t: ReturnType<typeof useTranslations>
 }) {
@@ -355,7 +418,7 @@ export function DealPipelineFields({
           )}
         </select>
       </FieldBlock>
-      <FieldBlock label={t("pipelines.stageLabel")}>
+      <FieldBlock label={stageLabel ?? t("pipelines.stageLabel")}>
         <select
           value={stageId}
           onChange={(e) =>

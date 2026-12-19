@@ -2,6 +2,7 @@
 
 import type { useTranslations } from "next-intl"
 import {
+  AudioLines,
   MessageSquare,
   FileText,
   Tag,
@@ -45,6 +46,7 @@ export interface StepMeta {
 
 export const STEP_META: Record<AutomationStepType, StepMeta> = {
   send_message: { label: "send_message", icon: MessageSquare, border: "border-l-primary" },
+  send_voice: { label: "send_voice", icon: AudioLines, border: "border-l-violet-500" },
   send_buttons: { label: "send_buttons", icon: MousePointerClick, border: "border-l-primary" },
   send_list: { label: "send_list", icon: List, border: "border-l-primary" },
   send_catalog: { label: "send_catalog", icon: ShoppingBag, border: "border-l-primary" },
@@ -62,6 +64,7 @@ export const STEP_META: Record<AutomationStepType, StepMeta> = {
 
 export const ADDABLE_STEPS: AutomationStepType[] = [
   "send_message",
+  "send_voice",
   "send_buttons",
   "send_list",
   "send_catalog",
@@ -87,6 +90,8 @@ export const TRIGGER_OPTIONS: { value: AutomationTriggerType }[] = [
   { value: "tag_added" },
   { value: "time_based" },
   { value: "order_received" },
+  { value: "deal_stage_changed" },
+  { value: "deal_status_changed" },
 ]
 
 // The send_buttons / send_list step_config IS an InteractiveMessagePayload,
@@ -106,6 +111,8 @@ export function blankConfig(type: AutomationStepType): Record<string, unknown> {
   switch (type) {
     case "send_message":
       return { text: "" }
+    case "send_voice":
+      return { text: "", fallback_to_text: true }
     case "send_buttons":
       return toStepConfig(blankButtonsPayload())
     case "send_list":
@@ -142,6 +149,8 @@ export function previewFor(
 ): string {
   switch (step.step_type) {
     case "send_message":
+      return (step.step_config.text as string) || t("preview.noText")
+    case "send_voice":
       return (step.step_config.text as string) || t("preview.noText")
     case "send_buttons":
     case "send_list":

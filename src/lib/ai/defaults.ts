@@ -77,8 +77,12 @@ export function buildSystemPrompt(args: {
   mode: 'draft' | 'auto_reply'
   /** Knowledge-base excerpts retrieved for the current question. */
   knowledge?: string[]
+  /** When true, format the reply for ElevenLabs v4 spoken voice synthesis. */
+  voiceOutput?: boolean
+  /** When true (and voiceOutput is true), allow ElevenLabs v4 single-bracket delivery tags. */
+  audioTagsEnabled?: boolean
 }): string {
-  const { userPrompt, mode, knowledge } = args
+  const { userPrompt, mode, knowledge, voiceOutput, audioTagsEnabled } = args
   const parts: string[] = [
     'You are a customer-messaging assistant for a business that uses a WhatsApp CRM. ' +
       'You are shown the recent WhatsApp conversation between the business (assistant) and a customer (user). ' +
@@ -92,6 +96,16 @@ export function buildSystemPrompt(args: {
   if (mode === 'auto_reply') {
     parts.push(
       `You are replying automatically with no human in the loop. If you cannot confidently and safely help — the customer explicitly asks for a human, is upset or complaining, or the request needs information you do not have — reply with exactly ${HANDOFF_SENTINEL} and nothing else. A human agent will then take over. Prefer handing off over guessing. If the customer asks to browse your catalog, products, or menu, you may append ${CATALOG_SENTINEL} at the end of your reply to attach your interactive WhatsApp store catalog.`,
+    )
+  }
+
+  if (voiceOutput) {
+    const tagGuidance = audioTagsEnabled
+      ? ' You may optionally include brief ElevenLabs v4 single-bracket delivery tags such as [warm], [cheerful], or [reassuring] sparingly where natural (keep double-bracket control sentinels unchanged).'
+      : ''
+    parts.push(
+      'Voice output mode: this reply will be spoken aloud as a WhatsApp voice note. Write natural conversational speech in short sentences; avoid markdown tables, bullet or numbered lists, raw URLs, emojis, or formatting asterisks.' +
+        tagGuidance,
     )
   }
 

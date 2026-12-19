@@ -29,6 +29,18 @@ import {
 } from '@/lib/whatsapp/template-body'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { getT } from '@/lib/i18n/translate'
+import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
+import {
+  ELEVENLABS_MAX_CHARS,
+  ElevenLabsError,
+  getCachedTtsAudioUrl,
+  stripVoiceAudioTags,
+  synthesizeSpeech,
+  uploadTtsAudioToStorage,
+  validateVoiceOrModelId,
+} from '@/lib/ai/elevenlabs'
+import { loadVoiceConfig } from '@/lib/ai/voice-config'
+import { logVoiceUsage } from '@/lib/ai/voice-usage'
 
 const t = getT('LibErrors')
 
@@ -80,7 +92,25 @@ interface SendMediaEngineArgs extends BaseEngineTargetArgs {
   caption?: string
   /** Document-only; ignored by Meta for image/video. */
   filename?: string
+  voice?: boolean
+  aiGenerated?: boolean
 }
+
+export interface SendVoiceEngineArgs extends BaseEngineTargetArgs {
+  text: string
+  voiceId?: string
+  modelId?: string
+  source: 'auto_reply' | 'flow' | 'automation' | 'inbox'
+  aiGenerated?: boolean
+  enforce24hWindow?: boolean
+  fallbackToText?: boolean
+  staticCacheKey?: string
+}
+
+export type EngineSendVoiceResult =
+  | { skipped: true; reason: 'window_expired' }
+  | { whatsapp_message_id: string; media_url: string; fallback_used: false }
+  | { whatsapp_message_id: string; fallback_used: true; fallback_reason: string }
 
 interface SendInteractiveButtonsEngineArgs extends BaseEngineTargetArgs {
   bodyText: string
@@ -313,7 +343,7 @@ export async function engineSendTemplate(
   })
 }
 
-/** Send an image, video, or document WhatsApp message from the Flows engine. */
+/** Send an image, video, document, or audio WhatsApp message from the Flows engine. */
 export async function engineSendMedia(
   args: SendMediaEngineArgs,
 ): Promise<{ whatsapp_message_id: string }> {
@@ -328,15 +358,265 @@ export async function engineSendMedia(
         link: args.link,
         caption: args.caption,
         filename: args.filename,
+        voice: args.voice,
       }),
     buildMessage: () => ({
       row: {
         content_type: args.kind,
         content_text: args.caption ?? null,
+        media_url: args.link,
+        ai_generated: args.aiGenerated ?? false,
       },
       lastMessageText: args.caption?.trim() || `[${args.kind}]`,
     }),
   })
+}
+
+const WINDOW_24H_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Synthesize text with ElevenLabs and send it as a native WhatsApp voice message
+ * (`audio.voice = true`), persisting transcript + media_url and logging usage.
+ * Optionally enforces the 24h customer-service window before calling ElevenLabs
+ * and falls back to `engineSendText` when configured/requested.
+ */
+export async function engineSendVoice(
+  args: SendVoiceEngineArgs,
+): Promise<EngineSendVoiceResult> {
+  const fallbackToText = args.fallbackToText ?? true
+  const db = supabaseAdmin()
+
+  if (args.enforce24hWindow) {
+    const { data: conv, error: convErr } = await db
+      .from('conversations')
+      .select('last_inbound_at')
+      .eq('id', args.conversationId)
+      .eq('account_id', args.accountId)
+      .maybeSingle()
+
+    if (convErr) {
+      throw new Error(t('send.conversationLookupFailed', { message: convErr.message }))
+    }
+    if (!conv) {
+      throw new Error(t('send.conversationNotFound'))
+    }
+    const lastInboundMs = conv.last_inbound_at ? Date.parse(conv.last_inbound_at) : NaN
+    if (!Number.isFinite(lastInboundMs) || Date.now() - lastInboundMs > WINDOW_24H_MS) {
+      return { skipped: true, reason: 'window_expired' }
+    }
+  }
+
+  const plainTranscript = stripVoiceAudioTags(args.text) || args.text.trim()
+
+  const fallbackOrThrow = async (
+    reason: string,
+    err: unknown,
+    meta: { model: string; voiceId: string | null; characters: number; latencyMs: number },
+  ): Promise<EngineSendVoiceResult> => {
+    await logVoiceUsage({
+      accountId: args.accountId,
+      conversationId: args.conversationId,
+      source: args.source,
+      model: meta.model,
+      voiceId: meta.voiceId,
+      characters: meta.characters,
+      latencyMs: meta.latencyMs,
+      status: fallbackToText ? 'fallback' : 'failed',
+      errorCode: reason,
+      fallbackToText,
+    })
+
+    if (!fallbackToText) {
+      throw err instanceof Error ? err : new Error(reason)
+    }
+
+    const textResult = await engineSendText({
+      accountId: args.accountId,
+      userId: args.userId,
+      conversationId: args.conversationId,
+      contactId: args.contactId,
+      text: plainTranscript,
+      aiGenerated: args.aiGenerated,
+    })
+    return {
+      whatsapp_message_id: textResult.whatsapp_message_id,
+      fallback_used: true,
+      fallback_reason: reason,
+    }
+  }
+
+  let config
+  try {
+    config = await loadVoiceConfig(db, args.accountId)
+  } catch (err) {
+    return fallbackOrThrow('voice_config_decrypt_failed', err, {
+      model: args.modelId?.trim() || 'eleven_v4_turbo',
+      voiceId: args.voiceId?.trim() || null,
+      characters: plainTranscript.length,
+      latencyMs: 0,
+    })
+  }
+
+  const resolvedModelId = args.modelId?.trim() || config?.modelId || 'eleven_v4_turbo'
+  const resolvedVoiceId = args.voiceId?.trim() || config?.voiceId || ''
+
+  if (!config || !config.apiKey) {
+    return fallbackOrThrow('voice_not_configured', new Error('ElevenLabs voice is not configured'), {
+      model: resolvedModelId,
+      voiceId: resolvedVoiceId || null,
+      characters: plainTranscript.length,
+      latencyMs: 0,
+    })
+  }
+
+  if (!config.isActive) {
+    return fallbackOrThrow('voice_inactive', new Error('ElevenLabs voice is disabled'), {
+      model: resolvedModelId,
+      voiceId: resolvedVoiceId || null,
+      characters: plainTranscript.length,
+      latencyMs: 0,
+    })
+  }
+
+  if (!resolvedVoiceId || !validateVoiceOrModelId(resolvedVoiceId)) {
+    return fallbackOrThrow('voice_id_invalid', new Error('Invalid or missing ElevenLabs voice_id'), {
+      model: resolvedModelId,
+      voiceId: resolvedVoiceId || null,
+      characters: plainTranscript.length,
+      latencyMs: 0,
+    })
+  }
+
+  if (!validateVoiceOrModelId(resolvedModelId)) {
+    return fallbackOrThrow('model_id_invalid', new Error('Invalid ElevenLabs model_id'), {
+      model: resolvedModelId,
+      voiceId: resolvedVoiceId,
+      characters: plainTranscript.length,
+      latencyMs: 0,
+    })
+  }
+
+  const rateLimitBucket =
+    args.source === 'auto_reply'
+      ? RATE_LIMITS.aiVoiceAutoReplyAccount
+      : RATE_LIMITS.aiVoiceAccount
+  const rateLimitKey =
+    args.source === 'auto_reply'
+      ? `ai-voice-auto:${args.accountId}`
+      : `ai-voice:${args.accountId}`
+  const limit = checkRateLimit(rateLimitKey, rateLimitBucket)
+  if (!limit.success) {
+    return fallbackOrThrow('rate_limited', new Error('Voice rate limit exceeded'), {
+      model: resolvedModelId,
+      voiceId: resolvedVoiceId,
+      characters: plainTranscript.length,
+      latencyMs: 0,
+    })
+  }
+
+  const synthText = config.audioTagsEnabled ? args.text.trim() : plainTranscript
+  const maxChars = Math.min(ELEVENLABS_MAX_CHARS, config.maxChars || 800)
+  if (!synthText || synthText.length > maxChars) {
+    return fallbackOrThrow(
+      !synthText ? 'empty_text' : 'char_limit_exceeded',
+      new Error(
+        !synthText
+          ? 'Voice text cannot be empty'
+          : `Voice text exceeds limit of ${maxChars} characters`,
+      ),
+      {
+        model: resolvedModelId,
+        voiceId: resolvedVoiceId,
+        characters: synthText.length,
+        latencyMs: 0,
+      },
+    )
+  }
+
+  let mediaUrl = ''
+  let characters = synthText.length
+  let latencyMs = 0
+
+  try {
+    let cached: { publicUrl: string; path: string } | null = null
+    if (args.staticCacheKey) {
+      cached = await getCachedTtsAudioUrl(args.accountId, args.staticCacheKey).catch(() => null)
+    }
+
+    if (cached) {
+      mediaUrl = cached.publicUrl
+      characters = 0
+    } else {
+      const synth = await synthesizeSpeech({
+        apiKey: config.apiKey,
+        voiceId: resolvedVoiceId,
+        modelId: resolvedModelId,
+        text: synthText,
+        voiceSettings: config.voiceSettings,
+        outputFormat: config.outputFormat,
+      })
+      latencyMs = synth.latencyMs
+      characters = synth.characters
+
+      const uploaded = await uploadTtsAudioToStorage(
+        args.accountId,
+        synth.buffer,
+        args.staticCacheKey ? { cacheKey: args.staticCacheKey } : undefined,
+      )
+      mediaUrl = uploaded.publicUrl
+    }
+  } catch (err) {
+    const errorCode =
+      err instanceof ElevenLabsError
+        ? err.code || `elevenlabs_${err.status}`
+        : 'tts_synthesis_failed'
+    return fallbackOrThrow(errorCode, err, {
+      model: resolvedModelId,
+      voiceId: resolvedVoiceId,
+      characters,
+      latencyMs,
+    })
+  }
+
+  const sent = await dispatchEngineSend({
+    target: args,
+    sendMeta: ({ phoneNumberId, accessToken, to }) =>
+      sendMediaMessage({
+        phoneNumberId,
+        accessToken,
+        to,
+        kind: 'audio',
+        link: mediaUrl,
+        voice: true,
+      }),
+    buildMessage: () => ({
+      row: {
+        content_type: 'audio',
+        content_text: plainTranscript,
+        media_url: mediaUrl,
+        ai_generated: args.aiGenerated ?? false,
+      },
+      lastMessageText: plainTranscript || '[audio]',
+    }),
+  })
+
+  await logVoiceUsage({
+    accountId: args.accountId,
+    conversationId: args.conversationId,
+    source: args.source,
+    model: resolvedModelId,
+    voiceId: resolvedVoiceId,
+    characters,
+    latencyMs,
+    status: 'ok',
+    fallbackToText: false,
+  })
+
+  return {
+    whatsapp_message_id: sent.whatsapp_message_id,
+    media_url: mediaUrl,
+    fallback_used: false,
+  }
 }
 
 /** Send an interactive reply-buttons WhatsApp message from an engine. */

@@ -38,6 +38,12 @@ const TRIGGER_META: Record<AutomationTriggerType, TriggerMeta> = {
   order_received: {
     pillClass: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
   },
+  deal_stage_changed: {
+    pillClass: 'border-indigo-500/30 bg-indigo-500/10 text-indigo-300',
+  },
+  deal_status_changed: {
+    pillClass: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
+  },
 }
 
 export function isKnownTrigger(t: string): t is AutomationTriggerType {

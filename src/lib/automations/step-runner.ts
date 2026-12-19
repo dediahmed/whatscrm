@@ -10,6 +10,7 @@ import type {
   SendListStepConfig,
   SendMessageStepConfig,
   SendTemplateStepConfig,
+  SendVoiceStepConfig,
   SendWebhookStepConfig,
   TagStepConfig,
   UpdateContactFieldStepConfig,
@@ -21,6 +22,7 @@ import {
   engineSendInteractive,
   engineSendTemplate,
   engineSendText,
+  engineSendVoice,
 } from '@/lib/whatsapp/engine-send'
 import { validateInteractivePayload } from '@/lib/whatsapp/interactive'
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
@@ -87,17 +89,44 @@ export async function parkForReply(step: AutomationStep, args: ExecuteArgs): Pro
   if (error) throw new Error(tErr('parkForReplyFailed', { message: error.message }))
 }
 
+export type RunStepResult =
+  | string
+  | void
+  | { status: 'success' | 'skipped'; detail?: string }
+
+const CONTACT_VAR_RE = /\{\{\s*contact\.(name|company)\s*\}\}/
+
+async function hydrateContactIfNeeded(
+  templates: Array<string | undefined>,
+  args: ExecuteArgs,
+): Promise<void> {
+  if (!args.contactId || args.context.contact) return
+  if (!templates.some((tpl) => typeof tpl === 'string' && CONTACT_VAR_RE.test(tpl))) return
+  const { data } = await supabaseAdmin()
+    .from('contacts')
+    .select('name, company')
+    .eq('id', args.contactId)
+    .eq('account_id', args.automation.account_id)
+    .maybeSingle()
+  const row = data as { name?: string | null; company?: string | null } | null
+  args.context.contact = {
+    name: row?.name ?? null,
+    company: row?.company ?? null,
+  }
+}
+
 export async function runStep(
   step: AutomationStep,
   args: ExecuteArgs,
   dispatchTrigger: (input: DispatchInput) => Promise<void>,
-): Promise<string> {
+): Promise<RunStepResult> {
   const db = supabaseAdmin()
 
   switch (step.step_type) {
     case 'send_message': {
       const cfg = step.step_config as SendMessageStepConfig
       if (!args.contactId) throw new Error(tErr('needsContact', { step: 'send_message' }))
+      await hydrateContactIfNeeded([cfg.text], args)
       const text = interpolate(cfg.text, args.context)
       if (!text.trim()) throw new Error(tErr('emptyText'))
       const conversationId = await resolveConversationId(args)
@@ -111,10 +140,50 @@ export async function runStep(
       return `sent via Meta (${whatsapp_message_id})`
     }
 
+    case 'send_voice': {
+      const cfg = step.step_config as SendVoiceStepConfig
+      if (!args.contactId) throw new Error(tErr('needsContact', { step: 'send_voice' }))
+      const rawText = cfg.text ?? ''
+      const hasPlaceholders = /\{\{[^}]+\}\}/.test(rawText)
+      await hydrateContactIfNeeded([rawText], args)
+      const text = interpolate(rawText, args.context)
+      if (!text.trim()) throw new Error(tErr('emptyText'))
+      const conversationId = await resolveConversationId(args)
+      const res = await engineSendVoice({
+        accountId: args.automation.account_id,
+        userId: args.automation.user_id,
+        conversationId,
+        contactId: args.contactId,
+        text,
+        voiceId: cfg.voice_id || undefined,
+        modelId: cfg.model_id || undefined,
+        source: 'automation',
+        enforce24hWindow: true,
+        fallbackToText: cfg.fallback_to_text ?? true,
+        staticCacheKey: hasPlaceholders
+          ? undefined
+          : `${args.automation.account_id}:automation:${cfg.voice_id ?? ''}:${cfg.model_id ?? ''}:${text}`,
+      })
+      if ('skipped' in res) {
+        return { status: 'skipped', detail: res.reason }
+      }
+      if (res.fallback_used) {
+        return {
+          status: 'success',
+          detail: `fallback text sent via Meta (${res.whatsapp_message_id}): ${res.fallback_reason}`,
+        }
+      }
+      return {
+        status: 'success',
+        detail: `voice sent via Meta (${res.whatsapp_message_id})`,
+      }
+    }
+
     case 'send_buttons':
     case 'send_list':
     case 'send_catalog': {
       const raw = step.step_config as SendButtonsStepConfig | SendListStepConfig | SendCatalogStepConfig
+      await hydrateContactIfNeeded([raw.body, raw.header, raw.footer], args)
       const payload = {
         ...raw,
         ...(typeof raw.body === 'string'
@@ -264,6 +333,7 @@ export async function runStep(
     case 'update_contact_field': {
       const cfg = step.step_config as UpdateContactFieldStepConfig
       if (!args.contactId) throw new Error(tErr('needsContact', { step: 'update_contact_field' }))
+      await hydrateContactIfNeeded([cfg.value], args)
       // Resolve workflow variables ({{ vars.* }}, {{ message.text }}) so custom
       // values can be populated dynamically from the triggering context.
       const value = interpolate(cfg.value, args.context)
@@ -341,6 +411,7 @@ export async function runStep(
         .select('default_currency')
         .eq('id', args.automation.account_id)
         .maybeSingle()
+      await hydrateContactIfNeeded([cfg.title], args)
       const { error: dealErr } = await db.from('deals').insert({
         // Tenancy + audit, same split as automation_logs above.
         account_id: args.automation.account_id,
@@ -367,6 +438,7 @@ export async function runStep(
       if (!(await isDeliverableUrl(cfg.url))) {
         throw new Error(tErr('destinationNotAllowed'))
       }
+      await hydrateContactIfNeeded([cfg.body_template], args)
       const body = cfg.body_template ? interpolate(cfg.body_template, args.context) : JSON.stringify(args.context)
       const res = await fetch(cfg.url, {
         method: 'POST',

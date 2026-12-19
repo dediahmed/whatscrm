@@ -8,6 +8,9 @@ const h = vi.hoisted(() => ({
   dispatchInboundToAiReply: vi.fn(),
   dispatchWebhookEvent: vi.fn(),
   applyMessageStatus: vi.fn(),
+  loadVoiceConfig: vi.fn(),
+  transcribeSpeech: vi.fn(),
+  logVoiceUsage: vi.fn(),
   state: {
     // Result the message upsert's .select() resolves to. A genuine insert
     // returns the row; a replayed delivery conflicts and returns [].
@@ -45,6 +48,10 @@ const h = vi.hoisted(() => ({
     recipientUpdates: [] as Record<string, unknown>[],
     /** Deals created from inbound WhatsApp cart orders. */
     dealInserts: [] as Record<string, unknown>[],
+    /** Updates to messages (e.g. inbound STT transcript). */
+    messageUpdates: [] as { id: unknown; patch: Record<string, unknown> }[],
+    /** Updates to conversations (e.g. STT last_message_text). */
+    conversationUpdates: [] as Record<string, unknown>[],
   },
 }))
 
@@ -96,8 +103,12 @@ vi.mock('@supabase/supabase-js', () => ({
                 }),
               }),
             }),
-            update: () => ({
-              eq: () => ({
+            update: (patch: Record<string, unknown>) => ({
+              eq: (_col: string, _val: unknown) => ({
+                eq: () => {
+                  h.state.conversationUpdates.push(patch)
+                  return Promise.resolve({ error: null })
+                },
                 is: () => ({
                   select: () => {
                     h.state.firstInboundClaims++
@@ -227,6 +238,12 @@ vi.mock('@supabase/supabase-js', () => ({
                   }),
               }
             },
+            update: (patch: Record<string, unknown>) => ({
+              eq: (_col: string, id: unknown) => {
+                h.state.messageUpdates.push({ id, patch })
+                return Promise.resolve({ error: null })
+              },
+            }),
           }
         case 'pipelines':
           return {
@@ -328,6 +345,24 @@ vi.mock('@/lib/webhooks/deliver', () => ({
 vi.mock('@/lib/whatsapp/message-status-sync', () => ({
   applyMessageStatus: h.applyMessageStatus,
 }))
+vi.mock('@/lib/ai/voice-config', () => ({
+  loadVoiceConfig: h.loadVoiceConfig,
+}))
+vi.mock('@/lib/ai/elevenlabs', () => ({
+  ElevenLabsError: class ElevenLabsError extends Error {
+    status: number
+    code?: string
+    constructor(message: string, status: number, code?: string) {
+      super(message)
+      this.status = status
+      this.code = code
+    }
+  },
+  transcribeSpeech: h.transcribeSpeech,
+}))
+vi.mock('@/lib/ai/voice-usage', () => ({
+  logVoiceUsage: h.logVoiceUsage,
+}))
 
 import { POST } from './route'
 import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api'
@@ -418,6 +453,8 @@ beforeEach(() => {
   h.state.firstInboundUnclaimed = true
   h.state.firstInboundClaims = 0
   h.state.dealInserts = []
+  h.state.messageUpdates = []
+  h.state.conversationUpdates = []
   h.state.replyContextParent = null
   h.state.conversation = { id: 'conv-1', unread_count: 0, account_id: 'acc-1' }
   h.state.upsertCalls = []
@@ -453,6 +490,9 @@ beforeEach(() => {
   h.dispatchInboundToAiReply.mockResolvedValue(undefined)
   h.dispatchWebhookEvent.mockResolvedValue(undefined)
   h.applyMessageStatus.mockResolvedValue([])
+  h.loadVoiceConfig.mockResolvedValue(null)
+  h.transcribeSpeech.mockResolvedValue({ text: '', audioSeconds: 0, latencyMs: 0 })
+  h.logVoiceUsage.mockResolvedValue(undefined)
   h.runAutomationsForTrigger.mockImplementation(() => {
     h.state.automationStarted++
     return new Promise<void>((resolve) => {
@@ -1318,6 +1358,7 @@ describe('inbound webhook: cart order messages trigger order_received', () => {
       stage_id: 'stage-1',
       value: 50,
       currency: 'USD',
+      status: 'open',
       external_source: 'whatsapp_catalog',
       external_order_id: 'wamid.ORDER100',
     })
@@ -1331,5 +1372,89 @@ describe('inbound webhook: cart order messages trigger order_received', () => {
       order_currency: 'USD',
       order_items_count: '2',
     })
+  })
+})
+
+describe('inbound webhook: audio transcription with ElevenLabs Scribe', () => {
+  const AUDIO_MESSAGE = {
+    id: 'wamid.AUDIO1',
+    from: '15551230000',
+    timestamp: '1700000000',
+    type: 'audio',
+    audio: { id: 'media-audio-1', mime_type: 'audio/ogg; codecs=opus' },
+  }
+
+  it('transcribes inbound voice note, persists transcript, and triggers AI auto-reply with inboundContentType=audio', async () => {
+    h.state.mirrorInboundMedia = false
+    mockGetMediaUrl.mockResolvedValue({
+      url: 'https://lookaside.fbsbx.com/whatsapp/audio1',
+      mimeType: 'audio/ogg',
+      fileSize: 1024,
+    })
+    mockDownloadMedia.mockResolvedValue({
+      buffer: Buffer.from('ogg-bytes'),
+      contentType: 'audio/ogg',
+    })
+    h.loadVoiceConfig.mockResolvedValue({
+      accountId: 'acc-1',
+      apiKey: 'el-key',
+      modelId: 'eleven_v4_turbo',
+      voiceId: 'voice-1',
+      voiceName: 'Rachel',
+      voiceSettings: { stability: 0.5, similarity_boost: 0.75, style: 0, use_speaker_boost: true, speed: 1 },
+      outputFormat: 'opus_48000_64',
+      isActive: true,
+      autoReplyVoiceMode: 'mirror_customer_voice',
+      audioTagsEnabled: true,
+      maxChars: 800,
+      transcribeInbound: true,
+    })
+    h.transcribeSpeech.mockResolvedValue({
+      text: 'Do you have size medium in stock?',
+      audioSeconds: 3.4,
+      latencyMs: 210,
+    })
+
+    await runWebhook(AUDIO_MESSAGE)
+
+    expect(h.transcribeSpeech).toHaveBeenCalledWith(
+      expect.objectContaining({
+        apiKey: 'el-key',
+        modelId: 'scribe_v1',
+      }),
+    )
+    expect(h.state.messageUpdates).toEqual([
+      { id: 'msg-1', patch: { content_text: 'Do you have size medium in stock?' } },
+    ])
+    expect(h.state.conversationUpdates).toContainEqual({
+      last_message_text: '🎤 Do you have size medium in stock?',
+    })
+    expect(h.logVoiceUsage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        accountId: 'acc-1',
+        conversationId: 'conv-1',
+        source: 'transcribe',
+        model: 'scribe_v1',
+        audioSeconds: 3.4,
+        latencyMs: 210,
+        status: 'ok',
+      }),
+    )
+    expect(h.dispatchInboundToAiReply).toHaveBeenCalledWith(
+      expect.objectContaining({
+        inboundMessageId: 'wamid.AUDIO1',
+        inboundContentType: 'audio',
+      }),
+    )
+  })
+
+  it('skips STT and AI auto-reply for audio when voice config is inactive', async () => {
+    h.state.mirrorInboundMedia = false
+    h.loadVoiceConfig.mockResolvedValue(null)
+
+    await runWebhook(AUDIO_MESSAGE)
+
+    expect(h.transcribeSpeech).not.toHaveBeenCalled()
+    expect(h.dispatchInboundToAiReply).not.toHaveBeenCalled()
   })
 })

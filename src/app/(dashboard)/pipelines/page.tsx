@@ -260,16 +260,22 @@ export default function PipelinesPage() {
       setDeals((prev) =>
         prev.map((d) => (d.id === dealId ? { ...d, stage_id: newStageId } : d)),
       );
-      const { error } = await supabase
-        .from("deals")
-        .update({ stage_id: newStageId })
-        .eq("id", dealId);
-      if (error) {
+      try {
+        const res = await fetch(`/api/deals/${dealId}`, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ stage_id: newStageId }),
+        });
+        if (!res.ok) {
+          toast.error(t("toastFailedMoveDeal"));
+          refreshDeals();
+        }
+      } catch {
         toast.error(t("toastFailedMoveDeal"));
         refreshDeals();
       }
     },
-    [canCreateDeals, supabase, refreshDeals, t],
+    [canCreateDeals, refreshDeals, t],
   );
 
   const handleAddDeal = useCallback(

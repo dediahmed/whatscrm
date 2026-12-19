@@ -569,21 +569,31 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
         continue
       }
 
-      const detail = await runStep(step, args, runAutomationsForTrigger)
+      const stepOutcome = await runStep(step, args, runAutomationsForTrigger)
+      const stepStatus: 'success' | 'skipped' =
+        stepOutcome && typeof stepOutcome === 'object' && stepOutcome.status === 'skipped'
+          ? 'skipped'
+          : 'success'
+      const detail =
+        typeof stepOutcome === 'string'
+          ? stepOutcome
+          : stepOutcome && typeof stepOutcome === 'object'
+            ? stepOutcome.detail
+            : undefined
       if (waitsForReply(step)) {
         await parkForReply(step, args)
         results.push({
           step_id: step.id,
           step_type: step.step_type,
-          status: 'success',
-          detail: `${detail}; waiting for reply`,
+          status: stepStatus,
+          detail: detail ? `${detail}; waiting for reply` : 'waiting for reply',
         })
         return suspend(args, results, errorMessage)
       }
       results.push({
         step_id: step.id,
         step_type: step.step_type,
-        status: 'success',
+        status: stepStatus,
         detail,
       })
     } catch (err) {

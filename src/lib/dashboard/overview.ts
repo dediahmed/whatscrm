@@ -54,7 +54,7 @@ export interface OverviewReplies {
   medianHuman: number | null
   medianHumanPrevious: number | null
   team: TeamMemberStat[]
-  ai: { replies: number; medianMinutes: number | null }
+  ai: { replies: number; voiceReplies?: number; medianMinutes: number | null }
 }
 
 export interface SeriesPoint {

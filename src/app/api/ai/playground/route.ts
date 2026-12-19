@@ -6,7 +6,10 @@ import { loadProviderCredential } from '@/lib/ai/provider-credentials'
 import { getModelContextLimit } from '@/lib/ai/models'
 import { buildBrainSystemPrompt } from '@/lib/ai/brain-prompt'
 import { runBrainTurn } from '@/lib/ai/brain-runner'
-import { resolvePlaygroundAttachments } from '@/lib/ai/playground-attachments'
+import {
+  resolvePlaygroundAttachments,
+  transcribePlaygroundAudioAttachments,
+} from '@/lib/ai/playground-attachments'
 import { retrieveKnowledge } from '@/lib/ai/knowledge'
 import { latestUserMessage } from '@/lib/ai/query'
 import { logAiUsage } from '@/lib/ai/usage'
@@ -191,6 +194,15 @@ export async function POST(request: Request) {
 
     if (requestedModel) {
       config = { ...config, model: requestedModel }
+    }
+
+    if (attachments.length > 0) {
+      await transcribePlaygroundAudioAttachments(
+        supabase,
+        accountId,
+        attachments,
+        config.provider,
+      )
     }
 
     const messagesForModel: ChatMessage[] = messages.map((m, idx) =>

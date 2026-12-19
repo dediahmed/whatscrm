@@ -3,6 +3,7 @@ import {
   engineSendInteractiveList,
   engineSendMedia,
   engineSendText,
+  engineSendVoice,
 } from "@/lib/whatsapp/engine-send";
 import { addContactTagAndDispatch } from "@/lib/contacts/tag-events";
 import { removeContactTag } from "@/lib/contacts/tag-write";
@@ -10,6 +11,7 @@ import {
   evaluateConditionPredicate,
   interpolateOptionalVars,
   interpolateVars,
+  type FlowInterpolationContact,
 } from "./predicates";
 import {
   advanceCurrentNodeKey,
@@ -26,9 +28,11 @@ import {
   type SendListNodeConfig,
   type SendMediaNodeConfig,
   type SendMessageNodeConfig,
+  type SendVoiceNodeConfig,
   type SetTagNodeConfig,
   type StartNodeConfig,
   MAX_NODES_PER_ADVANCE,
+  MAX_VOICE_NODES_PER_ADVANCE,
 } from "./types";
 
 // ============================================================
@@ -220,6 +224,28 @@ export async function evaluateConditionNode(
 // new current_node_key before returning.
 // ============================================================
 
+const CONTACT_PLACEHOLDER_RE = /\{\{\s*contact\.(name|phone)\s*\}\}/;
+
+async function resolveContactContext(
+  db: AdminClient,
+  run: FlowRunRow,
+  cached: { loaded: boolean; value: FlowInterpolationContact | null },
+  template?: string,
+): Promise<FlowInterpolationContact | null> {
+  if (!template || !CONTACT_PLACEHOLDER_RE.test(template) || !run.contact_id) {
+    return cached.value;
+  }
+  if (cached.loaded) return cached.value;
+  cached.loaded = true;
+  const { data } = await db
+    .from("contacts")
+    .select("name, phone")
+    .eq("id", run.contact_id)
+    .maybeSingle();
+  cached.value = (data as FlowInterpolationContact | null) ?? null;
+  return cached.value;
+}
+
 export async function advanceFromNodeKey(
   db: AdminClient,
   run: FlowRunRow,
@@ -227,6 +253,11 @@ export async function advanceFromNodeKey(
   nodes: Map<string, FlowNodeRow>,
 ): Promise<{ outcome: "advanced" | "completed" | "handed_off" }> {
   let currentKey: string | null = startNodeKey;
+  let consecutiveVoiceNodes = 0;
+  const contactCache: { loaded: boolean; value: FlowInterpolationContact | null } = {
+    loaded: false,
+    value: null,
+  };
   for (let safety = 0; safety < MAX_NODES_PER_ADVANCE; safety += 1) {
     if (!currentKey) {
       await logEvent(db, run.id, "error", null, {
@@ -254,12 +285,13 @@ export async function advanceFromNodeKey(
     if (node.node_type === "send_message") {
       const cfg = node.config as unknown as SendMessageNodeConfig;
       try {
+        const contact = await resolveContactContext(db, run, contactCache, cfg.text);
         const { whatsapp_message_id } = await engineSendText({
           accountId: run.account_id,
           userId: run.user_id,
           conversationId: run.conversation_id!,
           contactId: run.contact_id!,
-          text: interpolateVars(cfg.text, run.vars),
+          text: interpolateVars(cfg.text, run.vars, contact),
         });
         await logEvent(db, run.id, "message_sent", node.node_key, {
           node_type: "send_message",
@@ -279,6 +311,7 @@ export async function advanceFromNodeKey(
     if (node.node_type === "send_media") {
       const cfg = node.config as unknown as SendMediaNodeConfig;
       try {
+        const contact = await resolveContactContext(db, run, contactCache, cfg.caption);
         const { whatsapp_message_id } = await engineSendMedia({
           accountId: run.account_id,
           userId: run.user_id,
@@ -287,7 +320,7 @@ export async function advanceFromNodeKey(
           kind: cfg.media_type,
           link: cfg.media_url,
           caption: cfg.caption
-            ? interpolateVars(cfg.caption, run.vars)
+            ? interpolateVars(cfg.caption, run.vars, contact)
             : undefined,
           filename: cfg.filename,
         });
@@ -302,6 +335,72 @@ export async function advanceFromNodeKey(
           detail: err instanceof Error ? err.message : String(err),
         });
         await endRun(db, run.id, "failed", "send_media_failed");
+        return { outcome: "completed" };
+      }
+      currentKey = cfg.next_node_key;
+      continue;
+    }
+    if (node.node_type === "send_voice") {
+      const cfg = node.config as unknown as SendVoiceNodeConfig;
+      try {
+        const rawText = cfg.text ?? "";
+        const hasPlaceholders = /\{\{[^}]+\}\}/.test(rawText);
+        const contact = await resolveContactContext(db, run, contactCache, rawText);
+        const interpolated = interpolateVars(rawText, run.vars, contact);
+        if (consecutiveVoiceNodes >= MAX_VOICE_NODES_PER_ADVANCE) {
+          const { whatsapp_message_id } = await engineSendText({
+            accountId: run.account_id,
+            userId: run.user_id,
+            conversationId: run.conversation_id!,
+            contactId: run.contact_id!,
+            text: interpolated,
+          });
+          await logEvent(db, run.id, "message_sent", node.node_key, {
+            node_type: "send_voice",
+            fallback_used: true,
+            fallback_reason: "voice_node_limit",
+            whatsapp_message_id,
+          });
+        } else {
+          consecutiveVoiceNodes += 1;
+          const res = await engineSendVoice({
+            accountId: run.account_id,
+            userId: run.user_id,
+            conversationId: run.conversation_id!,
+            contactId: run.contact_id!,
+            text: interpolated,
+            voiceId: cfg.voice_id || undefined,
+            modelId: cfg.model_id || undefined,
+            source: "flow",
+            enforce24hWindow: false,
+            fallbackToText: cfg.fallback_to_text ?? true,
+            staticCacheKey: hasPlaceholders
+              ? undefined
+              : `${run.account_id}:flow:${cfg.voice_id ?? ""}:${cfg.model_id ?? ""}:${interpolated}`,
+          });
+          if ("skipped" in res) {
+            await logEvent(db, run.id, "message_sent", node.node_key, {
+              node_type: "send_voice",
+              skipped: true,
+              reason: res.reason,
+            });
+          } else {
+            await logEvent(db, run.id, "message_sent", node.node_key, {
+              node_type: "send_voice",
+              fallback_used: res.fallback_used,
+              ...(res.fallback_used
+                ? { fallback_reason: res.fallback_reason }
+                : { media_url: res.media_url }),
+              whatsapp_message_id: res.whatsapp_message_id,
+            });
+          }
+        }
+      } catch (err) {
+        await logEvent(db, run.id, "error", node.node_key, {
+          reason: "send_voice_failed",
+          detail: err instanceof Error ? err.message : String(err),
+        });
+        await endRun(db, run.id, "failed", "send_voice_failed");
         return { outcome: "completed" };
       }
       currentKey = cfg.next_node_key;

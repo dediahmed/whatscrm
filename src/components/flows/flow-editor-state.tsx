@@ -188,6 +188,12 @@ export function defaultConfigFor(type: NodeType): Record<string, unknown> {
         filename: "",
         next_node_key: "",
       };
+    case "send_voice":
+      return {
+        text: "",
+        fallback_to_text: true,
+        next_node_key: "",
+      };
     case "collect_input":
       return {
         prompt_text: "",

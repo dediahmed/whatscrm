@@ -485,10 +485,15 @@ export type AutomationTriggerType =
    *  multi-step menus be chained across automations. */
   | 'interactive_reply'
   /** Customer submitted a WhatsApp cart order from Commerce Manager catalog. */
-  | 'order_received';
+  | 'order_received'
+  /** Deal moved to a pipeline stage (dispatched by /api/deals/[id] PATCH). */
+  | 'deal_stage_changed'
+  /** Deal transitioned to 'won' or 'lost' (dispatched by /api/deals/[id] PATCH). */
+  | 'deal_status_changed';
 
 export type AutomationStepType =
   | 'send_message'
+  | 'send_voice'
   | 'send_buttons'
   | 'send_list'
   | 'send_catalog'
@@ -534,16 +539,63 @@ export interface InteractiveReplyTriggerConfig {
   reply_ids: string[];
 }
 
+export interface DealStageChangedTriggerConfig {
+  pipeline_id: string;
+  to_stage_id: string;
+  from_stage_id?: string;
+}
+
+export interface DealStatusChangedTriggerConfig {
+  pipeline_id?: string;
+  status: 'won' | 'lost';
+}
+
+export interface TriggerData {
+  message_text?: string;
+  conversation_id?: string;
+  vars?: Record<string, unknown>;
+  tag_id?: string;
+  agent_id?: string;
+  interactive_reply_id?: string;
+  order_total?: string;
+  order_currency?: string;
+  order_items_count?: string;
+  contact?: {
+    name?: string | null;
+    company?: string | null;
+  };
+  deal?: {
+    id?: string;
+    title?: string;
+    value?: number;
+    currency?: string;
+    pipeline_id?: string;
+    stage_id?: string;
+    from_stage_id?: string;
+    stage_name?: string;
+    status?: string;
+  };
+}
+
 export type AutomationTriggerConfig =
   | Record<string, never>
   | KeywordMatchTriggerConfig
   | TagTriggerConfig
   | TimeBasedTriggerConfig
   | InteractiveReplyTriggerConfig
+  | DealStageChangedTriggerConfig
+  | DealStatusChangedTriggerConfig
   | Record<string, unknown>;
 
 export interface SendMessageStepConfig {
   text: string;
+}
+
+export interface SendVoiceStepConfig {
+  text: string;
+  voice_id?: string;
+  model_id?: string;
+  fallback_to_text?: boolean;
 }
 
 /**
@@ -626,6 +678,7 @@ export interface SendWebhookStepConfig {
 
 export type AutomationStepConfig =
   | SendMessageStepConfig
+  | SendVoiceStepConfig
   | SendButtonsStepConfig
   | SendListStepConfig
   | SendCatalogStepConfig

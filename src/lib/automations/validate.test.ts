@@ -322,4 +322,61 @@ describe("validateTriggerForActivation", () => {
   it("does not flag unknown trigger types (handled elsewhere)", () => {
     expect(validateTriggerForActivation("some_future_trigger", {})).toEqual([]);
   });
+
+  it("validates deal_stage_changed and deal_status_changed triggers", () => {
+    expect(validateTriggerForActivation("deal_stage_changed", {})).toEqual([
+      { path: "trigger.pipeline_id", message: "pipeline is required" },
+      { path: "trigger.to_stage_id", message: "stage is required" },
+    ]);
+    expect(
+      validateTriggerForActivation("deal_stage_changed", {
+        pipeline_id: "p1",
+        to_stage_id: "s2",
+      }),
+    ).toEqual([]);
+
+    expect(validateTriggerForActivation("deal_status_changed", {})).toEqual([
+      { path: "trigger.status", message: 'Deal status must be "won" or "lost"' },
+    ]);
+    expect(
+      validateTriggerForActivation("deal_status_changed", { status: "won" }),
+    ).toEqual([]);
+  });
+});
+
+describe("validateStepsForActivation — send_voice", () => {
+  it("validates text presence and 1500 char cap", () => {
+    expect(
+      validateStepsForActivation([
+        { step_type: "send_voice", step_config: { text: "   " } },
+      ]),
+    ).toEqual([{ path: "steps[0].text", message: "Voice script text is required" }]);
+
+    expect(
+      validateStepsForActivation([
+        { step_type: "send_voice", step_config: { text: "x".repeat(1501) } },
+      ]),
+    ).toEqual([
+      { path: "steps[0].text", message: "Voice script must be 1500 characters or fewer" },
+    ]);
+
+    expect(
+      validateStepsForActivation([
+        { step_type: "send_voice", step_config: { text: "Hello {{contact.name}}" } },
+      ]),
+    ).toEqual([]);
+  });
+
+  it("emits a warning when send_voice follows a wait >= 24h", () => {
+    const issues = validateStepsForActivation([
+      { step_type: "wait", step_config: { amount: 1, unit: "days" } },
+      { step_type: "send_voice", step_config: { text: "Checking in!" } },
+    ]);
+    expect(issues).toEqual([
+      expect.objectContaining({
+        path: "steps[1].text",
+        severity: "warning",
+      }),
+    ]);
+  });
 });

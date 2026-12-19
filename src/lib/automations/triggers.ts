@@ -1,6 +1,8 @@
 import type {
   Automation,
   AutomationTriggerType,
+  DealStageChangedTriggerConfig,
+  DealStatusChangedTriggerConfig,
   InteractiveReplyTriggerConfig,
   KeywordMatchTriggerConfig,
   TagTriggerConfig,
@@ -24,6 +26,23 @@ export interface AutomationContext {
   order_total?: string
   order_currency?: string
   order_items_count?: string
+  /** Hydrated contact fields for {{ contact.name }} / {{ contact.company }} interpolation. */
+  contact?: {
+    name?: string | null
+    company?: string | null
+  }
+  /** Deal metadata populated on deal_stage_changed / deal_status_changed triggers. */
+  deal?: {
+    id?: string
+    title?: string
+    value?: number
+    currency?: string
+    pipeline_id?: string
+    stage_id?: string
+    from_stage_id?: string
+    stage_name?: string
+    status?: string
+  }
 }
 
 export interface DispatchInput {
@@ -113,6 +132,25 @@ export function triggerMatches(automation: Automation, ctx: AutomationContext | 
     return Boolean(tagId && cfg?.tag_id && cfg.tag_id === tagId)
   }
 
+  if (automation.trigger_type === 'deal_stage_changed') {
+    const cfg = automation.trigger_config as DealStageChangedTriggerConfig
+    const deal = ctx?.deal
+    if (!deal || !cfg?.pipeline_id || !cfg?.to_stage_id) return false
+    if (deal.pipeline_id !== cfg.pipeline_id) return false
+    if (deal.stage_id !== cfg.to_stage_id) return false
+    if (cfg.from_stage_id && deal.from_stage_id !== cfg.from_stage_id) return false
+    return true
+  }
+
+  if (automation.trigger_type === 'deal_status_changed') {
+    const cfg = automation.trigger_config as DealStatusChangedTriggerConfig
+    const deal = ctx?.deal
+    if (!deal || !cfg?.status) return false
+    if (deal.status !== cfg.status) return false
+    if (cfg.pipeline_id && deal.pipeline_id !== cfg.pipeline_id) return false
+    return true
+  }
+
   return true
 }
 
@@ -129,6 +167,17 @@ export function interpolate(s: string, context: AutomationContext): string {
     if (ns === 'order' && prop === 'total') return String(context.order_total ?? '')
     if (ns === 'order' && prop === 'currency') return String(context.order_currency ?? '')
     if (ns === 'order' && prop === 'items_count') return String(context.order_items_count ?? '')
+    if (ns === 'contact' && prop === 'name') return String(context.contact?.name ?? '')
+    if (ns === 'contact' && prop === 'company') return String(context.contact?.company ?? '')
+    if (ns === 'deal' && prop === 'title') return String(context.deal?.title ?? '')
+    if (ns === 'deal' && prop === 'value') {
+      return context.deal?.value !== undefined && context.deal?.value !== null
+        ? String(context.deal.value)
+        : ''
+    }
+    if (ns === 'deal' && prop === 'currency') return String(context.deal?.currency ?? '')
+    if (ns === 'deal' && prop === 'stage') return String(context.deal?.stage_name ?? '')
+    if (ns === 'deal' && prop === 'status') return String(context.deal?.status ?? '')
     return ''
   })
 }

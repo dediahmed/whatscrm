@@ -7,9 +7,12 @@ import { buildSystemPrompt, extractCatalogDirective } from './defaults'
 import { buildHandoffSummary } from './handoff'
 import { logAiUsage } from './usage'
 import { latestUserMessage } from './query'
+import { stripVoiceAudioTags } from './elevenlabs'
+import { loadVoiceConfig, type AiVoiceConfig } from './voice-config'
 import {
   engineSendCatalog,
   engineSendText,
+  engineSendVoice,
   loadAccountMetaCredentials,
 } from '@/lib/whatsapp/engine-send'
 import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
@@ -27,6 +30,27 @@ interface DispatchArgs {
    *  a typing indicator (which also marks it read) is shown while the
    *  reply is generated. Optional so older callers keep working. */
   inboundMessageId?: string
+  /** Content type of the triggering inbound message, used for voice mirroring. */
+  inboundContentType?: 'text' | 'audio'
+}
+
+function resolveShouldReplyWithVoice(
+  voiceConfig: AiVoiceConfig | null,
+  inboundContentType: 'text' | 'audio' | undefined,
+): boolean {
+  if (!voiceConfig || !voiceConfig.isActive || !voiceConfig.apiKey || !voiceConfig.voiceId) {
+    return false
+  }
+  switch (voiceConfig.autoReplyVoiceMode) {
+    case 'voice_only':
+    case 'voice_and_text':
+      return true
+    case 'mirror_customer_voice':
+      return inboundContentType === 'audio'
+    case 'off':
+    default:
+      return false
+  }
 }
 
 /**
@@ -57,6 +81,7 @@ export async function dispatchInboundToAiReply(
     contactId,
     configOwnerUserId,
     inboundMessageId,
+    inboundContentType,
   } = args
 
   try {
@@ -64,6 +89,18 @@ export async function dispatchInboundToAiReply(
 
     const config = await loadAiConfig(db, accountId)
     if (!config || !config.autoReplyEnabled) return
+
+    const voiceConfig = await loadVoiceConfig(db, accountId).catch((err) => {
+      console.warn(
+        '[ai auto-reply] failed to load voice config (falling back to text):',
+        err instanceof Error ? err.message : err,
+      )
+      return null
+    })
+    const shouldReplyWithVoice = resolveShouldReplyWithVoice(
+      voiceConfig,
+      inboundContentType,
+    )
 
     // Deterministic, user-configured responders win over the LLM — the
     // caller already excludes messages a Flow consumed. Message-level
@@ -136,6 +173,8 @@ export async function dispatchInboundToAiReply(
       userPrompt: config.systemPrompt,
       mode: 'auto_reply',
       knowledge,
+      voiceOutput: shouldReplyWithVoice,
+      audioTagsEnabled: Boolean(voiceConfig?.audioTagsEnabled),
     })
 
     const { text: rawText, handoff, usage } = await generateReply({
@@ -220,14 +259,49 @@ export async function dispatchInboundToAiReply(
     if (claimed !== true) return
 
     if (text) {
-      await engineSendText({
-        accountId,
-        userId: configOwnerUserId,
-        conversationId,
-        contactId,
-        text,
-        aiGenerated: true,
-      })
+      const plainText = stripVoiceAudioTags(text) || text.trim()
+
+      if (shouldReplyWithVoice && voiceConfig) {
+        const voiceResult = await engineSendVoice({
+          accountId,
+          userId: configOwnerUserId,
+          conversationId,
+          contactId,
+          text,
+          voiceId: voiceConfig.voiceId,
+          modelId: voiceConfig.modelId,
+          source: 'auto_reply',
+          aiGenerated: true,
+          enforce24hWindow: false,
+          fallbackToText: true,
+        })
+
+        const alreadyFellBack =
+          'fallback_used' in voiceResult && voiceResult.fallback_used
+        if (
+          voiceConfig.autoReplyVoiceMode === 'voice_and_text' &&
+          !alreadyFellBack &&
+          plainText
+        ) {
+          await engineSendText({
+            accountId,
+            userId: configOwnerUserId,
+            conversationId,
+            contactId,
+            text: plainText,
+            aiGenerated: true,
+          })
+        }
+      } else if (plainText) {
+        await engineSendText({
+          accountId,
+          userId: configOwnerUserId,
+          conversationId,
+          contactId,
+          text: plainText,
+          aiGenerated: true,
+        })
+      }
     }
 
     if (sendCatalog) {

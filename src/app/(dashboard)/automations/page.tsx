@@ -15,6 +15,8 @@ import {
   Clock,
   Users,
   PhoneCall,
+  AudioLines,
+  ShoppingBag,
   Loader2,
 } from "lucide-react"
 
@@ -49,6 +51,8 @@ const TEMPLATE_ORDER: TemplateSlug[] = [
   "out_of_office",
   "lead_qualifier",
   "follow_up_reminder",
+  "vip_voice_welcome",
+  "order_voice_thank_you",
 ]
 
 const TEMPLATE_ICON: Record<TemplateSlug, typeof Zap> = {
@@ -56,6 +60,8 @@ const TEMPLATE_ICON: Record<TemplateSlug, typeof Zap> = {
   out_of_office: Clock,
   lead_qualifier: Users,
   follow_up_reminder: PhoneCall,
+  vip_voice_welcome: AudioLines,
+  order_voice_thank_you: ShoppingBag,
 }
 
 export default function AutomationsPage() {
@@ -291,7 +297,13 @@ function AutomationCard({
   const tRelative = useTranslations("Automations.relative")
   const meta = triggerMeta(automation.trigger_type)
   const triggerLabel = isKnownTrigger(automation.trigger_type)
-    ? tTriggers(`${automation.trigger_type}.label`)
+    ? tTriggers.has?.(`${automation.trigger_type}.label`)
+      ? tTriggers(`${automation.trigger_type}.label`)
+      : automation.trigger_type === "deal_stage_changed"
+      ? "Deal stage changed"
+      : automation.trigger_type === "deal_status_changed"
+      ? "Deal status changed"
+      : automation.trigger_type
     : automation.trigger_type
   return (
     <li className="rounded-xl border border-border bg-card transition-colors hover:border-border">

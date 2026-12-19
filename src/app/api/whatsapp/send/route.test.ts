@@ -162,13 +162,14 @@ vi.mock('@/lib/whatsapp/encryption', () => ({
   isLegacyFormat: vi.fn(() => false),
 }))
 
-const { sendTemplateMessage } = vi.hoisted(() => ({
+const { sendTemplateMessage, sendMediaMessage } = vi.hoisted(() => ({
   sendTemplateMessage: vi.fn(async () => ({ messageId: 'wamid-1' })),
+  sendMediaMessage: vi.fn(async () => ({ messageId: 'wamid-media-1' })),
 }))
 vi.mock('@/lib/whatsapp/meta-api', () => ({
   sendTemplateMessage,
   sendTextMessage: vi.fn(),
-  sendMediaMessage: vi.fn(),
+  sendMediaMessage,
 }))
 
 import { POST } from './route'
@@ -340,5 +341,107 @@ describe('POST /api/whatsapp/send — role enforcement', () => {
 
     expect(res.status).toBe(200)
     expect(sendTemplateMessage).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('POST /api/whatsapp/send — audio voice & transcript path', () => {
+  beforeEach(() => {
+    conversationInserts.length = 0
+    messageInserts.length = 0
+    existingConversation = {
+      id: 'conv-existing',
+      account_id: 'acct-1',
+      contact_id: 'contact-1',
+      contact: CONTACT,
+    }
+    createdConversation = null
+    conversationCreatedConcurrently = null
+    contactRow = CONTACT
+    callerRole = 'admin'
+    supabaseMock = makeSupabaseMock()
+    sendMediaMessage.mockClear()
+  })
+
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('forwards voice: true and persists content_text transcript for audio messages', async () => {
+    const res = await POST(
+      new Request('http://localhost/api/whatsapp/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          conversation_id: 'conv-existing',
+          message_type: 'audio',
+          media_url: 'https://example.supabase.co/storage/v1/object/public/chat-media/voice.ogg',
+          content_text: 'Your order is ready for pickup.',
+          voice: true,
+        }),
+      }),
+    )
+    const json = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(json.success).toBe(true)
+    expect(json.whatsapp_message_id).toBe('wamid-media-1')
+
+    expect(sendMediaMessage).toHaveBeenCalledTimes(1)
+    expect(sendMediaMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'audio',
+        link: 'https://example.supabase.co/storage/v1/object/public/chat-media/voice.ogg',
+        voice: true,
+      }),
+    )
+
+    expect(messageInserts).toHaveLength(1)
+    expect(messageInserts[0]).toMatchObject({
+      conversation_id: 'conv-existing',
+      content_type: 'audio',
+      media_url: 'https://example.supabase.co/storage/v1/object/public/chat-media/voice.ogg',
+      content_text: 'Your order is ready for pickup.',
+    })
+  })
+
+  it('leaves voice undefined when omitted or when message_type is not audio', async () => {
+    const audioRes = await POST(
+      new Request('http://localhost/api/whatsapp/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          conversation_id: 'conv-existing',
+          message_type: 'audio',
+          media_url: 'https://example.supabase.co/storage/v1/object/public/chat-media/rec.ogg',
+        }),
+      }),
+    )
+    expect(audioRes.status).toBe(200)
+    expect(sendMediaMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: 'audio',
+        voice: undefined,
+      }),
+    )
+
+    const imageRes = await POST(
+      new Request('http://localhost/api/whatsapp/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          conversation_id: 'conv-existing',
+          message_type: 'image',
+          media_url: 'https://example.supabase.co/storage/v1/object/public/chat-media/pic.png',
+          voice: true,
+        }),
+      }),
+    )
+    expect(imageRes.status).toBe(200)
+    expect(sendMediaMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: 'image',
+        voice: undefined,
+      }),
+    )
   })
 })

@@ -116,7 +116,20 @@ export function TeamCard({ data, now }: { data: DashboardOverview | null; now: n
                     </div>
                   </TableCell>
                   <TableCell className="text-right text-muted-foreground">{t('none')}</TableCell>
-                  <TableCell className="text-right tabular-nums">{format.number(data.replies.ai.replies)}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {format.number(data.replies.ai.replies)}
+                    {(data.replies.ai.voiceReplies ?? 0) > 0 && (
+                      <span className="ml-1 text-xs text-muted-foreground">
+                        (
+                        {t.has('voiceCount' as never)
+                          ? t('voiceCount' as never, {
+                              count: format.number(data.replies.ai.voiceReplies!),
+                            } as never)
+                          : `${format.number(data.replies.ai.voiceReplies!)} voice`}
+                        )
+                      </span>
+                    )}
+                  </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {data.replies.ai.medianMinutes == null ? t('none') : formatDuration(data.replies.ai.medianMinutes)}
                   </TableCell>

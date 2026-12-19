@@ -97,6 +97,19 @@ export interface SendMediaNodeConfig {
   next_node_key: string;
 }
 
+export interface SendVoiceNodeConfig {
+  /** Voice script text synthesized via ElevenLabs TTS; supports {{vars.*}} and {{contact.*}}. */
+  text: string;
+  /** Optional ElevenLabs voice id override; defaults to workspace voice config. */
+  voice_id?: string;
+  /** Optional ElevenLabs model id override; defaults to workspace model config. */
+  model_id?: string;
+  /** When true (default), falls back to sending text if TTS fails. */
+  fallback_to_text?: boolean;
+  /** Auto-advance target after the send lands at Meta. */
+  next_node_key: string;
+}
+
 export interface HandoffNodeConfig {
   /** Optional internal note written to flow_run_events.payload.note. */
   note?: string;
@@ -190,6 +203,7 @@ export type FlowNodeConfig =
   | { node_type: "send_buttons"; config: SendButtonsNodeConfig }
   | { node_type: "send_list"; config: SendListNodeConfig }
   | { node_type: "send_media"; config: SendMediaNodeConfig }
+  | { node_type: "send_voice"; config: SendVoiceNodeConfig }
   | { node_type: "collect_input"; config: CollectInputNodeConfig }
   | { node_type: "condition"; config: ConditionNodeConfig }
   | { node_type: "set_tag"; config: SetTagNodeConfig }
@@ -378,10 +392,13 @@ export const AUTO_ADVANCING_NODE_TYPES: ReadonlySet<string> = new Set([
   "start",
   "send_message",
   "send_media",
+  "send_voice",
   "condition",
   "set_tag",
 ]);
 
 export const MAX_NODES_PER_ADVANCE = 25;
+
+export const MAX_VOICE_NODES_PER_ADVANCE = 3;
 
 export const MAX_AUTO_ADVANCING_CHAIN = MAX_NODES_PER_ADVANCE - 1;

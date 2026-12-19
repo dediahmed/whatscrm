@@ -22,6 +22,7 @@ import {
   Plus,
   MessageSquareDashed,
   Zap,
+  AudioLines,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,6 +41,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useCan } from "@/hooks/use-can";
+import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
@@ -76,10 +78,12 @@ export interface SendMediaPayload {
   mediaUrl: string;
   /** Storage object path — lets the caller GC the object if the send fails. */
   path: string;
-  /** Optional caption (image/video/document only). */
+  /** Optional caption (image/video/document) or transcript (AI voice audio). */
   caption?: string;
   /** Original file name — surfaced to the recipient for documents. */
   filename?: string;
+  /** True when audio should be sent as a WhatsApp voice message (`audio.voice = true`). */
+  voice?: boolean;
   replyToId?: string;
 }
 
@@ -108,6 +112,7 @@ interface MediaDraft {
   path: string;
   filename: string;
   caption: string;
+  voice?: boolean;
 }
 
 interface MessageComposerProps {
@@ -148,7 +153,29 @@ export function MessageComposer({
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [drafting, setDrafting] = useState(false);
+  const [generatingVoice, setGeneratingVoice] = useState(false);
+  const [voiceEnabledAccountId, setVoiceEnabledAccountId] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const { accountId } = useAuth();
+  const voiceEnabled = Boolean(accountId && voiceEnabledAccountId === accountId);
+
+  useEffect(() => {
+    if (!accountId) return;
+    let alive = true;
+    fetch("/api/ai/voice/config")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!alive) return;
+        const enabled = Boolean(data?.configured && data?.is_active && data?.has_key);
+        setVoiceEnabledAccountId(enabled ? accountId : null);
+      })
+      .catch(() => {
+        if (alive) setVoiceEnabledAccountId(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [accountId]);
 
   // Enter-to-send only on devices with a mouse/keyboard (fine pointer).
   // On touch devices (phones) Enter inserts a newline and the Send button
@@ -227,6 +254,7 @@ export function MessageComposer({
     }
     setSending(false);
     setDrafting(false);
+    setGeneratingVoice(false);
     setInteractiveOpen(false);
     setQuickReplyOpen(false);
     clearTimer();
@@ -339,6 +367,77 @@ export function MessageComposer({
       setDrafting(false);
     }
   }, [drafting, readOnly, sessionExpired, conversationId, adjustHeight, t]);
+
+  // Synthesize the composer text via ElevenLabs and stage it as an audio
+  // draft so the agent can preview (and discard/GC) before sending.
+  const handleGenerateVoice = useCallback(async () => {
+    const trimmed = text.trim();
+    if (!trimmed) {
+      toast.error(t("voiceTextRequired"));
+      return;
+    }
+    if (generatingVoice || busy || readOnly || sessionExpired || !voiceEnabled) {
+      return;
+    }
+    const targetConversationId = conversationId;
+    setGeneratingVoice(true);
+    try {
+      const res = await fetch("/api/ai/voice/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: trimmed,
+          conversation_id: targetConversationId,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.error ?? t("voiceGenerateFailed"));
+        return;
+      }
+      const mediaUrl = typeof data.mediaUrl === "string" ? data.mediaUrl : "";
+      const path = typeof data.path === "string" ? data.path : "";
+      const transcript =
+        typeof data.transcript === "string" && data.transcript.trim()
+          ? data.transcript.trim()
+          : trimmed;
+      if (!mediaUrl || !path) {
+        toast.error(t("voiceGenerateFailed"));
+        return;
+      }
+      if (prevConversationIdRef.current !== targetConversationId) {
+        removeStaged(path);
+        return;
+      }
+      removeStaged(draftRef.current?.path);
+      setDraft({
+        kind: "audio",
+        mediaUrl,
+        path,
+        filename: "voice-note.ogg",
+        caption: transcript,
+        voice: true,
+      });
+      setText("");
+      if (textareaRef.current) {
+        textareaRef.current.style.height = "auto";
+      }
+    } catch {
+      toast.error(t("voiceGenerateFailed"));
+    } finally {
+      setGeneratingVoice(false);
+    }
+  }, [
+    text,
+    generatingVoice,
+    busy,
+    readOnly,
+    sessionExpired,
+    voiceEnabled,
+    conversationId,
+    removeStaged,
+    t,
+  ]);
 
   // ---- Interactive message + quick replies --------------------------
 
@@ -569,11 +668,12 @@ export function MessageComposer({
       kind: draft.kind,
       mediaUrl: draft.mediaUrl,
       path: draft.path,
-      // Audio takes no caption (Meta rejects it). Everything else: the
-      // trimmed caption, or undefined when blank.
-      caption:
-        draft.kind === "audio" ? undefined : draft.caption.trim() || undefined,
+      // Meta ignores captions on audio (`meta-api.ts` strips it), but an
+      // AI voice note carries its transcript here so it's persisted on the
+      // message row and rendered in the Inbox bubble.
+      caption: draft.caption.trim() || undefined,
       filename: draft.kind === "document" ? draft.filename : undefined,
+      voice: draft.kind === "audio" ? draft.voice : undefined,
       replyToId: replyTo?.id,
     });
     // The object is now owned by the sent message — clear without GC.
@@ -582,10 +682,16 @@ export function MessageComposer({
   }, [draft, busy, onSendMedia, replyTo?.id, onClearReply]);
 
   // Discard GCs the staged object — it was uploaded but never sent.
+  // For AI-generated voice notes, restore the transcript into the composer
+  // so discarding doesn't lose the agent's message text.
   const discardDraft = useCallback(() => {
+    if (draft?.voice && draft.caption) {
+      setText(draft.caption);
+      requestAnimationFrame(() => adjustHeight());
+    }
     removeStaged(draft?.path);
     setDraft(null);
-  }, [draft?.path, removeStaged]);
+  }, [draft, removeStaged, adjustHeight]);
 
   const setCaption = useCallback((caption: string) => {
     setDraft((d) => (d ? { ...d, caption } : d));
@@ -697,7 +803,7 @@ export function MessageComposer({
           {/* Attach menu — photo / video / document / voice. */}
           <DropdownMenu>
             <DropdownMenuTrigger
-              disabled={inputsDisabled || busy}
+              disabled={inputsDisabled || busy || generatingVoice}
               title={
                 readOnly
                   ? t("readOnlyTitle")
@@ -707,7 +813,7 @@ export function MessageComposer({
               }
               className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {busy ? (
+              {busy || generatingVoice ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <Paperclip className="h-4 w-4" />
@@ -730,6 +836,12 @@ export function MessageComposer({
                 <Mic className="mr-2 h-4 w-4" />
                 {t("voiceNote")}
               </DropdownMenuItem>
+              {voiceEnabled && (
+                <DropdownMenuItem onClick={() => void handleGenerateVoice()}>
+                  <AudioLines className="mr-2 h-4 w-4" />
+                  {t("generateVoiceNote")}
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
 
@@ -815,11 +927,31 @@ export function MessageComposer({
             )}
           />
 
+          {voiceEnabled && text.trim().length > 0 && (
+            <GatedButton
+              variant="ghost"
+              size="sm"
+              canAct={!readOnly}
+              gateReason={tGate("reasons.sendMessages")}
+              disabled={sessionExpired || sending || busy || generatingVoice}
+              title={readOnly ? undefined : t("generateVoiceNote")}
+              aria-label={readOnly ? undefined : t("generateVoiceNote")}
+              className="order-1 h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-primary sm:order-3"
+              onClick={() => void handleGenerateVoice()}
+            >
+              {generatingVoice ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <AudioLines className="h-4 w-4" />
+              )}
+            </GatedButton>
+          )}
+
           <GatedButton
             size="sm"
             canAct={!readOnly}
             gateReason={tGate("reasons.sendMessages")}
-            disabled={!text.trim() || sessionExpired || sending}
+            disabled={!text.trim() || sessionExpired || sending || generatingVoice}
             onClick={handleSend}
             className="order-1 h-9 w-9 shrink-0 bg-primary p-0 hover:bg-primary/90 disabled:opacity-40 sm:order-3"
           >
@@ -961,7 +1093,17 @@ function MediaDraftPreview({
             <video src={draft.mediaUrl} controls className="max-h-40 rounded-lg" />
           )}
           {draft.kind === "audio" && (
-            <audio src={draft.mediaUrl} controls className="w-full" />
+            <div className="space-y-1.5">
+              <audio src={draft.mediaUrl} controls className="w-full" />
+              {draft.caption.trim() && (
+                <p className="whitespace-pre-wrap break-words rounded-lg bg-muted/60 px-2.5 py-1.5 text-xs text-muted-foreground">
+                  <span className="mr-1 font-medium text-foreground/80">
+                    {t("voiceTranscript")}:
+                  </span>
+                  {draft.caption}
+                </p>
+              )}
+            </div>
           )}
           {draft.kind === "document" && (
             <div className="flex items-center gap-2 text-sm text-foreground">

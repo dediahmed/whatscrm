@@ -668,3 +668,64 @@ describe("auto-advancing chain length", () => {
     ]);
   });
 });
+
+describe("validateFlowForActivation — send_voice", () => {
+  const voiceFlow = {
+    name: "Voice Welcome",
+    trigger_type: "keyword" as const,
+    trigger_config: { keywords: ["hi"] },
+    entry_node_id: "voice",
+  };
+
+  it("passes on a valid send_voice node", () => {
+    const nodes = [
+      {
+        node_key: "voice",
+        node_type: "send_voice",
+        config: { text: "Hello {{contact.name}}!", next_node_key: "done" },
+      },
+      { node_key: "done", node_type: "end", config: {} },
+    ];
+    expect(validateFlowForActivation(voiceFlow, nodes)).toEqual([]);
+  });
+
+  it("rejects empty, overlong, missing, or dangling next_node_key on send_voice", () => {
+    const emptyText = validateFlowForActivation(voiceFlow, [
+      {
+        node_key: "voice",
+        node_type: "send_voice",
+        config: { text: "   ", next_node_key: "done" },
+      },
+      { node_key: "done", node_type: "end", config: {} },
+    ]);
+    expect(emptyText.map((i) => i.field)).toContain("text");
+
+    const overlong = validateFlowForActivation(voiceFlow, [
+      {
+        node_key: "voice",
+        node_type: "send_voice",
+        config: { text: "a".repeat(1501), next_node_key: "done" },
+      },
+      { node_key: "done", node_type: "end", config: {} },
+    ]);
+    expect(overlong.map((i) => i.field)).toContain("text");
+
+    const missingNext = validateFlowForActivation(voiceFlow, [
+      {
+        node_key: "voice",
+        node_type: "send_voice",
+        config: { text: "Hello", next_node_key: "" },
+      },
+    ]);
+    expect(missingNext.map((i) => i.field)).toContain("next_node_key");
+
+    const unknownNext = validateFlowForActivation(voiceFlow, [
+      {
+        node_key: "voice",
+        node_type: "send_voice",
+        config: { text: "Hello", next_node_key: "missing_node" },
+      },
+    ]);
+    expect(unknownNext.map((i) => i.field)).toContain("next_node_key");
+  });
+});

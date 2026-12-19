@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/select';
 import { SettingsPanelHead } from './settings-panel-head';
 import { AiKnowledgeCard } from './ai-knowledge';
+import { AiVoiceCard } from './ai-voice-card';
 import { AI_PROVIDER_DEFAULT_MODEL } from '@/lib/ai/defaults';
 import { AI_PROVIDER_MODELS, type AiModelOption } from '@/lib/ai/models';
 import type { AiProvider } from '@/lib/ai/types';
@@ -788,6 +789,8 @@ export function AiConfig() {
             {t('save')}
           </Button>
         </div>
+
+        <AiVoiceCard accountId={accountId} canEdit={canEdit} />
       </div>
     </div>
   );

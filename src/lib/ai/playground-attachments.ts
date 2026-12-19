@@ -1,6 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { isUuid } from '@/lib/api/v1/pagination'
-import type { ChatAttachment, StoredChatAttachment } from './types'
+import { ElevenLabsError, transcribeSpeech } from '@/lib/ai/elevenlabs'
+import { loadVoiceConfig } from '@/lib/ai/voice-config'
+import { logVoiceUsage } from '@/lib/ai/voice-usage'
+import type { AiProvider, ChatAttachment, StoredChatAttachment } from './types'
 
 const MAX_ATTACHMENTS_PER_MESSAGE = 4
 const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024 // 5 MB raw bytes
@@ -190,4 +193,77 @@ export async function resolvePlaygroundAttachments(
   }
 
   return { attachments, stored, error: null }
+}
+
+/**
+ * When the chosen LLM provider is not Google Gemini (which accepts raw audio
+ * inline) and ElevenLabs is active for the account, transcribe any audio
+ * attachment missing `textContent` via Scribe so Claude/OpenAI models receive
+ * the spoken transcript.
+ */
+export async function transcribePlaygroundAudioAttachments(
+  db: SupabaseClient,
+  accountId: string,
+  attachments: ChatAttachment[],
+  provider: AiProvider,
+): Promise<void> {
+  if (provider === 'google') return
+
+  const needsStt = attachments.filter(
+    (att) => att.kind === 'audio' && !att.textContent?.trim() && Boolean(att.base64),
+  )
+  if (needsStt.length === 0) return
+
+  let voiceConfig
+  try {
+    voiceConfig = await loadVoiceConfig(db, accountId)
+  } catch {
+    return
+  }
+  if (!voiceConfig || !voiceConfig.isActive || !voiceConfig.apiKey) return
+
+  for (const att of needsStt) {
+    try {
+      const audioBuffer = Buffer.from(att.base64!, 'base64')
+      if (audioBuffer.byteLength === 0) continue
+
+      const stt = await transcribeSpeech({
+        apiKey: voiceConfig.apiKey,
+        audioBuffer,
+        filename: att.name || 'voice-note.webm',
+        modelId: 'scribe_v1',
+      })
+
+      void logVoiceUsage({
+        accountId,
+        conversationId: null,
+        source: 'transcribe',
+        model: 'scribe_v1',
+        characters: 0,
+        audioSeconds: stt.audioSeconds,
+        latencyMs: stt.latencyMs,
+        status: 'ok',
+      })
+
+      if (stt.text.trim()) {
+        att.textContent = stt.text.trim().slice(0, MAX_TEXT_ATTACHMENT_CHARS)
+      }
+    } catch (err) {
+      const errorCode =
+        err instanceof ElevenLabsError
+          ? err.code || `elevenlabs_${err.status}`
+          : 'stt_failed'
+      void logVoiceUsage({
+        accountId,
+        conversationId: null,
+        source: 'transcribe',
+        model: 'scribe_v1',
+        characters: 0,
+        audioSeconds: 0,
+        latencyMs: 0,
+        status: 'failed',
+        errorCode,
+      })
+    }
+  }
 }

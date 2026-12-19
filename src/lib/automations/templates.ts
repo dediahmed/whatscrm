@@ -11,6 +11,8 @@ export type TemplateSlug =
   | 'out_of_office'
   | 'lead_qualifier'
   | 'follow_up_reminder'
+  | 'vip_voice_welcome'
+  | 'order_voice_thank_you'
 
 export interface TemplateStepSeed {
   step_type: AutomationStepType
@@ -129,6 +131,38 @@ export const AUTOMATION_TEMPLATES: Record<TemplateSlug, AutomationTemplateDefini
         step_type: 'send_message',
         step_config: {
           text: t('follow_up_reminder.text'),
+        },
+      },
+    ],
+  },
+  vip_voice_welcome: {
+    slug: 'vip_voice_welcome',
+    name: 'VIP Voice Welcome',
+    description: 'Greet new customers with a personalized AI voice note on their first message.',
+    trigger_type: 'first_inbound_message',
+    trigger_config: {},
+    steps: [
+      {
+        step_type: 'send_voice',
+        step_config: {
+          text: 'Hi {{contact.name}}, welcome! Thanks for messaging us on WhatsApp. How can we help you today?',
+          fallback_to_text: true,
+        },
+      },
+    ],
+  },
+  order_voice_thank_you: {
+    slug: 'order_voice_thank_you',
+    name: 'Order Voice Thank-You',
+    description: 'Send a warm voice confirmation whenever a customer places a WhatsApp catalog order.',
+    trigger_type: 'order_received',
+    trigger_config: {},
+    steps: [
+      {
+        step_type: 'send_voice',
+        step_config: {
+          text: 'Thank you {{contact.name}} for your order of {{order.items_count}} item(s) totaling {{order.total}} {{order.currency}}! We are preparing it now.',
+          fallback_to_text: true,
         },
       },
     ],

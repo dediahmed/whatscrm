@@ -16,7 +16,9 @@
  * file .tsx future-proofs it for inline JSX in node-card renderers.
  */
 
+import type { useTranslations } from 'next-intl';
 import {
+  AudioLines,
   Flag,
   GitFork,
   Inbox,
@@ -46,6 +48,7 @@ export type NodeType =
   | 'send_buttons'
   | 'send_list'
   | 'send_media'
+  | 'send_voice'
   | 'collect_input'
   | 'condition'
   | 'set_tag'
@@ -127,6 +130,12 @@ export const NODE_META: Record<
     color: 'text-cyan-400',
     category: 'messaging',
   },
+  send_voice: {
+    slugSeed: 'Send voice',
+    icon: AudioLines,
+    color: 'text-violet-400',
+    category: 'messaging',
+  },
   collect_input: {
     slugSeed: 'Collect input',
     icon: Inbox,
@@ -192,6 +201,7 @@ const NODE_HUE: Record<NodeType, { l: number; c: number; h: number }> = {
   send_buttons: { l: 0.62, c: 0.16, h: 254 }, // cobalt
   send_list: { l: 0.62, c: 0.15, h: 277 }, // indigo
   send_media: { l: 0.65, c: 0.12, h: 210 }, // sky
+  send_voice: { l: 0.62, c: 0.17, h: 315 }, // plum/violet — voice notes
   collect_input: { l: 0.65, c: 0.1, h: 185 }, // teal — capture
   condition: { l: 0.72, c: 0.15, h: 65 }, // amber — a fork in the road
   set_tag: { l: 0.65, c: 0.15, h: 350 }, // pink
@@ -233,6 +243,29 @@ export function nodeColors(type: NodeType): NodeColors {
 // hover) lands in every place at once and the `nodeColors()` lookup
 // lives in exactly one spot.
 // ============================================================
+
+const NODE_FALLBACK_COPY: Partial<Record<NodeType, { label: string; blurb: string }>> = {
+  send_voice: {
+    label: 'Send voice',
+    blurb: 'Synthesize and send a WhatsApp voice note',
+  },
+};
+
+export function flowNodeLabel(
+  t: ReturnType<typeof useTranslations>,
+  type: NodeType
+): string {
+  const key = `nodes.${type}.label`;
+  return t.has?.(key) ? t(key) : (NODE_FALLBACK_COPY[type]?.label ?? type);
+}
+
+export function flowNodeBlurb(
+  t: ReturnType<typeof useTranslations>,
+  type: NodeType
+): string {
+  const key = `nodes.${type}.blurb`;
+  return t.has?.(key) ? t(key) : (NODE_FALLBACK_COPY[type]?.blurb ?? '');
+}
 
 export function NodeIconChip({
   type,
@@ -305,6 +338,10 @@ export function summarizeNode(
     case 'end':
       return null;
     case 'send_message': {
+      const text = typeof cfg.text === 'string' ? cfg.text : '';
+      return text.length > 0 ? truncate(text) : null;
+    }
+    case 'send_voice': {
       const text = typeof cfg.text === 'string' ? cfg.text : '';
       return text.length > 0 ? truncate(text) : null;
     }

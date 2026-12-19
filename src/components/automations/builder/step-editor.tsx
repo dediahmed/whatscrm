@@ -1,7 +1,11 @@
 "use client"
 
+import { useEffect, useRef, useState } from "react"
+import { AudioLines, Loader2, Play } from "lucide-react"
+import { toast } from "sonner"
 import { useTranslations } from "next-intl"
 
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import {
@@ -18,6 +22,7 @@ import {
   editConditionConfig,
   listTimeZones,
 } from "@/lib/automations/time-of-day"
+import { cn } from "@/lib/utils"
 import type { BuilderStep } from "@/lib/automations/serialize-steps"
 import { asInteractive, toStepConfig } from "./step-meta"
 import {
@@ -25,8 +30,10 @@ import {
   ContactFieldSelect,
   DealPipelineFields,
   FieldBlock,
+  SELECT_CLASS,
   SendTemplateFields,
   TagSelect,
+  useResources,
 } from "./builder-resources"
 
 // ------------------------------------------------------------
@@ -132,6 +139,8 @@ export function StepEditor({
           />
         </FieldBlock>
       )
+    case "send_voice":
+      return <SendVoiceEditor step={step} onChange={onChange} />
     case "send_buttons":
     case "send_list":
     case "send_catalog":
@@ -315,4 +324,225 @@ export function StepEditor({
     default:
       return null
   }
+}
+
+const VOICE_VARIABLES = [
+  "{{contact.name}}",
+  "{{contact.company}}",
+  "{{deal.title}}",
+  "{{deal.value}}",
+  "{{deal.stage}}",
+  "{{order.total}}",
+  "{{vars.name}}",
+]
+
+function SendVoiceEditor({
+  step,
+  onChange,
+}: {
+  step: BuilderStep
+  onChange: (s: BuilderStep) => void
+}) {
+  const t = useTranslations("Automations.builder")
+  const { voiceConfig, voiceModels, voiceVoices, voiceLoaded } = useResources()
+  const cfg = step.step_config
+  const set = (patch: Record<string, unknown>) =>
+    onChange({ ...step, step_config: { ...cfg, ...patch } })
+
+  const text = (cfg.text as string) ?? ""
+  const trimmedLen = text.trim().length
+  const voiceId = (cfg.voice_id as string) ?? ""
+  const modelId = (cfg.model_id as string) ?? ""
+  const fallbackToText = cfg.fallback_to_text !== false
+
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const [previewing, setPreviewing] = useState(false)
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const previewUrlRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current)
+        previewUrlRef.current = null
+      }
+    }
+  }, [])
+
+  function insertVar(token: string) {
+    const el = textareaRef.current
+    if (!el) {
+      set({ text: text ? `${text} ${token}` : token })
+      return
+    }
+    const start = el.selectionStart ?? text.length
+    const end = el.selectionEnd ?? text.length
+    const next = text.slice(0, start) + token + text.slice(end)
+    set({ text: next })
+    requestAnimationFrame(() => {
+      el.focus()
+      const caret = start + token.length
+      el.setSelectionRange(caret, caret)
+    })
+  }
+
+  async function handlePreview() {
+    const sample = text.trim().slice(0, 300)
+    if (!sample) return
+    setPreviewing(true)
+    try {
+      const res = await fetch("/api/ai/voice/preview", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          text: sample,
+          ...(voiceId ? { voice_id: voiceId } : {}),
+          ...(modelId ? { model_id: modelId } : {}),
+        }),
+      })
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}))
+        toast.error(body?.error ?? "Failed to preview voice note")
+        return
+      }
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
+      previewUrlRef.current = url
+      setPreviewUrl(url)
+    } catch {
+      toast.error("Failed to preview voice note")
+    } finally {
+      setPreviewing(false)
+    }
+  }
+
+  const hasKey = Boolean(voiceConfig?.has_key)
+
+  return (
+    <div className="space-y-3">
+      <div>
+        <div className="mb-1 flex items-center justify-between">
+          <label className="text-xs font-medium text-muted-foreground">
+            {t.has?.("config.voiceScript") ? t("config.voiceScript") : "Voice script"}
+          </label>
+          <span
+            className={cn(
+              "text-[10px]",
+              trimmedLen > 1500 ? "text-red-400" : "text-muted-foreground",
+            )}
+          >
+            {trimmedLen}/1500
+          </span>
+        </div>
+        <Textarea
+          ref={textareaRef}
+          value={text}
+          onChange={(e) => set({ text: e.target.value })}
+          placeholder="Hi {{contact.name}}, thanks for your order!"
+          className="min-h-24 bg-muted text-foreground"
+        />
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {VOICE_VARIABLES.map((token) => (
+            <button
+              key={token}
+              type="button"
+              onClick={() => insertVar(token)}
+              className="rounded border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+            >
+              {token}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {voiceLoaded && !hasKey && (
+        <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-300">
+          {t.has?.("config.voiceNotConfigured")
+            ? t("config.voiceNotConfigured")
+            : "ElevenLabs voice is not configured in Settings yet."}
+        </p>
+      )}
+
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <FieldBlock label={t.has?.("config.voiceLabel") ? t("config.voiceLabel") : "Voice"}>
+          <select
+            value={voiceId}
+            onChange={(e) => set({ voice_id: e.target.value || undefined })}
+            className={SELECT_CLASS}
+          >
+            <option value="">
+              {t.has?.("config.voiceDefault") ? t("config.voiceDefault") : "Workspace default"}
+            </option>
+            {voiceVoices.map((v) => (
+              <option key={v.voice_id} value={v.voice_id}>
+                {v.name}
+              </option>
+            ))}
+            {voiceId && !voiceVoices.some((v) => v.voice_id === voiceId) && (
+              <option value={voiceId}>{voiceId}</option>
+            )}
+          </select>
+        </FieldBlock>
+
+        <FieldBlock label={t.has?.("config.modelLabel") ? t("config.modelLabel") : "Model"}>
+          <select
+            value={modelId}
+            onChange={(e) => set({ model_id: e.target.value || undefined })}
+            className={SELECT_CLASS}
+          >
+            <option value="">
+              {t.has?.("config.voiceDefault") ? t("config.voiceDefault") : "Workspace default"}
+            </option>
+            {voiceModels.map((m) => (
+              <option key={m.model_id} value={m.model_id}>
+                {m.name}
+              </option>
+            ))}
+            {modelId && !voiceModels.some((m) => m.model_id === modelId) && (
+              <option value={modelId}>{modelId}</option>
+            )}
+          </select>
+        </FieldBlock>
+      </div>
+
+      <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <AudioLines className="h-3.5 w-3.5 text-violet-400" />
+            {t.has?.("config.voicePreview") ? t("config.voicePreview") : "Audio preview"}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void handlePreview()}
+            disabled={previewing || trimmedLen === 0 || (voiceLoaded && !hasKey)}
+          >
+            {previewing ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Play className="h-3.5 w-3.5" />
+            )}
+            {t.has?.("config.previewButton") ? t("config.previewButton") : "Preview"}
+          </Button>
+        </div>
+        {previewUrl && <audio controls src={previewUrl} className="h-8 w-full" />}
+      </div>
+
+      <label className="flex items-start gap-2 text-xs text-foreground">
+        <input
+          type="checkbox"
+          checked={fallbackToText}
+          onChange={(e) => set({ fallback_to_text: e.target.checked })}
+          className="mt-0.5 h-3.5 w-3.5 accent-primary"
+        />
+        <span>
+          {t.has?.("config.voiceFallback")
+            ? t("config.voiceFallback")
+            : "Fall back to text message if voice synthesis fails"}
+        </span>
+      </label>
+    </div>
+  )
 }

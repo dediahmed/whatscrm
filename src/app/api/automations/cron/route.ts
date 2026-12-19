@@ -9,6 +9,10 @@ import {
 } from '@/lib/automations/engine'
 import type { AutomationContext } from '@/lib/automations/engine'
 
+export const maxDuration = 60
+
+const CRON_TIME_BUDGET_MS = 40_000
+
 /**
  * Drain due `automation_pending_executions` rows. Meant to be hit
  * on a schedule (Vercel Cron / external pinger) — requires a shared
@@ -21,6 +25,7 @@ import type { AutomationContext } from '@/lib/automations/engine'
  * two-step UPDATE-by-id.
  */
 export async function GET(request: Request) {
+  const startedAt = Date.now()
   const expected = process.env.AUTOMATION_CRON_SECRET
   if (!expected) {
     return NextResponse.json({ error: 'cron not configured' }, { status: 503 })
@@ -54,7 +59,12 @@ export async function GET(request: Request) {
   if (!due || due.length === 0) return NextResponse.json({ processed: 0, expired, requeued })
 
   let processed = 0
+  let budgetExhausted = false
   for (const row of due) {
+    if (Date.now() - startedAt >= CRON_TIME_BUDGET_MS) {
+      budgetExhausted = true
+      break
+    }
     if (!(await claimPendingExecution(row.id as string))) continue
 
     await resumePendingExecution({
@@ -75,5 +85,5 @@ export async function GET(request: Request) {
     processed++
   }
 
-  return NextResponse.json({ processed, expired, requeued })
+  return NextResponse.json({ processed, expired, requeued, budgetExhausted })
 }

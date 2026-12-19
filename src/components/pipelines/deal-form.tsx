@@ -205,34 +205,23 @@ export function DealForm({
     };
 
     if (deal) {
-      const { error } = await supabase
-        .from("deals")
-        .update(payload)
-        .eq("id", deal.id);
-      if (error) {
+      const res = await fetch(`/api/deals/${deal.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      }).catch(() => null);
+      if (!res || !res.ok) {
         toast.error(t("toastFailedSave"));
         setSaving(false);
         return;
       }
     } else {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const user = session?.user;
-      if (!user) {
-        toast.error(t("toastNotSignedIn"));
-        setSaving(false);
-        return;
-      }
-      if (!accountId) {
-        toast.error(t("toastNotLinked"));
-        setSaving(false);
-        return;
-      }
-      const { error } = await supabase
-        .from("deals")
-        .insert({ ...payload, user_id: user.id, account_id: accountId, status: "open" });
-      if (error) {
+      const res = await fetch("/api/deals", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      }).catch(() => null);
+      if (!res || !res.ok) {
         toast.error(t("toastFailedCreate"));
         setSaving(false);
         return;
@@ -248,12 +237,13 @@ export function DealForm({
   async function handleStatusChange(status: DealStatus) {
     if (!canEdit || !deal) return;
     setStatusAction(status);
-    const { error } = await supabase
-      .from("deals")
-      .update({ status })
-      .eq("id", deal.id);
+    const res = await fetch(`/api/deals/${deal.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ status }),
+    }).catch(() => null);
     setStatusAction(null);
-    if (error) {
+    if (!res || !res.ok) {
       toast.error(t("toastFailedStatus"));
       return;
     }
@@ -267,9 +257,11 @@ export function DealForm({
   async function handleDelete() {
     if (!canEdit || !deal) return;
     setDeleting(true);
-    const { error } = await supabase.from("deals").delete().eq("id", deal.id);
+    const res = await fetch(`/api/deals/${deal.id}`, {
+      method: "DELETE",
+    }).catch(() => null);
     setDeleting(false);
-    if (error) {
+    if (!res || !res.ok) {
       toast.error(t("toastFailedDelete"));
       return;
     }

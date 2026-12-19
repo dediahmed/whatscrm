@@ -83,7 +83,7 @@ export async function POST(request: Request) {
       ...validateStepsForActivation(
         (effectiveSteps ?? []) as unknown as { step_type: string; step_config: Record<string, unknown> }[],
       ),
-    ]
+    ].filter((i) => i.severity !== 'warning')
     if (issues.length > 0) {
       return NextResponse.json(
         { error: t('automations.invalidActivateConfig'), issues },
